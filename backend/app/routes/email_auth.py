@@ -106,17 +106,24 @@ def _send_otp_email_smtp(email: str, code: str) -> None:
 
 
 async def _send_otp_email(email: str, code: str) -> None:
-    if settings.RESEND_API_KEY and settings.EMAIL_FROM_ADDRESS:
+    if settings.BREVO_API_KEY and settings.EMAIL_FROM_ADDRESS:
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 response = await client.post(
-                    "https://api.resend.com/emails",
-                    headers={"Authorization": f"Bearer {settings.RESEND_API_KEY}"},
+                    "https://api.brevo.com",
+                    headers={
+                        "accept": "application/json",
+                        "api-key": settings.BREVO_API_KEY,
+                        "content-type": "application/json",
+                    },
                     json={
-                        "from": settings.EMAIL_FROM_ADDRESS,
-                        "to": [email],
+                        "sender": {
+                            "name": "Connfas",
+                            "email": settings.EMAIL_FROM_ADDRESS,
+                        },
+                        "to": [{"email": email}],
                         "subject": "Your Connfas verification code",
-                        "text": (
+                        "textContent": (
                             f"Your Connfas verification code is {code}.\n\n"
                             "It expires in 10 minutes. If you did not request this code, "
                             "you can ignore this email."
@@ -126,8 +133,9 @@ async def _send_otp_email(email: str, code: str) -> None:
             response.raise_for_status()
         except httpx.HTTPStatusError as error:
             logger.error(
-                "Email API rejected verification email with HTTP %s",
+                "Email API rejected verification email with HTTP %s: %s",
                 error.response.status_code,
+                error.response.text,
             )
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
@@ -149,6 +157,7 @@ async def _send_otp_email(email: str, code: str) -> None:
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
         detail="Email delivery is not configured.",
     )
+
 
 
 @router.post("/send-otp", response_model=SendOtpResponse)
