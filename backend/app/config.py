@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str | None = None
     SMTP_USE_SSL: bool = False
     BREVO_API_KEY: str | None = None
+    STRIPE_SECRET_KEY: str | None = None
+    STRIPE_PRICE_USD_ID: str | None = None
+    STRIPE_PRICE_EUR_ID: str | None = None
+    STRIPE_WEBHOOK_SECRET: str | None = None
+    RAZORPAY_KEY_ID: str | None = None
+    RAZORPAY_KEY_SECRET: str | None = None
+    RAZORPAY_PLAN_ID: str | None = None
+    RAZORPAY_WEBHOOK_SECRET: str | None = None
 
     model_config = SettingsConfigDict(
         env_file=ENV_FILE,

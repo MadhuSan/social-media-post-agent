@@ -3,7 +3,7 @@ import logging
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from ..config import settings
 from ..db.database import get_db
 from ..db.models import ContentDraft, FacebookPage, SocialAccount, User
+from ..services.billing import require_user_access
 from ..services.token_encryption import decrypt_token
 
 
@@ -55,9 +56,11 @@ async def get_user_or_404(user_id: UUID, db: AsyncSession) -> User:
 async def create_content_draft(
     user_id: UUID,
     generation_request: ContentDraftCreate,
+    authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ):
     await get_user_or_404(user_id, db)
+    await require_user_access(db, user_id, authorization)
 
     account_result = await db.execute(
         select(SocialAccount).where(
@@ -107,9 +110,11 @@ async def create_content_draft(
 async def list_content_drafts(
     user_id: UUID,
     draft_status: str | None = Query(default=None, alias="status"),
+    authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ):
     await get_user_or_404(user_id, db)
+    await require_user_access(db, user_id, authorization)
     query = select(ContentDraft).where(ContentDraft.user_id == user_id)
     if draft_status is not None:
         query = query.where(ContentDraft.status == draft_status)
@@ -123,9 +128,11 @@ async def approve_content_draft(
     user_id: UUID,
     draft_id: UUID,
     approval: ContentDraftApproval,
+    authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ):
     await get_user_or_404(user_id, db)
+    await require_user_access(db, user_id, authorization)
 
     draft_result = await db.execute(
         select(ContentDraft).where(

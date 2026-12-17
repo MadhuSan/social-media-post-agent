@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..db.database import get_db
 from ..db.models import FacebookPage, SocialAccount, User
+from ..services.billing import (
+    require_authenticated_user,
+    require_subscription_access,
+    require_user_access,
+)
 from ..services.social_accounts import upsert_facebook_page, upsert_social_account
 from ..services.token_encryption import decrypt_token, encrypt_token
 
@@ -51,11 +56,13 @@ class FacebookPageResponse(BaseModel):
 async def create_social_account(
     user_id: UUID,
     account_data: SocialAccountCreate,
+    authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ):
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    await require_user_access(db, user_id, authorization)
 
     social_account = await upsert_social_account(
         db,
@@ -75,11 +82,19 @@ async def create_social_account(
 )
 async def get_facebook_pages(
     social_account_id: UUID,
+    authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ):
     social_account = await db.get(SocialAccount, social_account_id)
     if social_account is None:
         raise HTTPException(status_code=404, detail="Social account not found")
+    authenticated_user_id = await require_authenticated_user(db, authorization)
+    if authenticated_user_id != social_account.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot access another user's social account.",
+        )
+    await require_subscription_access(db, social_account.user_id)
 
     if social_account.provider.lower() != "facebook":
         raise HTTPException(

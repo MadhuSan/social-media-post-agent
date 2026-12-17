@@ -21,24 +21,72 @@ uv run streamlit run streamlit_app.py
 ```
 
 The Sign in flow requests and verifies an email one-time code through the FastAPI
-backend. OTP delivery uses Resend's HTTPS API. Create a Resend API key, verify a
-domain you own in Resend, and configure the backend environment:
+backend. OTP delivery currently uses Brevo's HTTPS API. Create a Brevo API key,
+verify a sender address or domain, and configure the backend environment:
 
 ```dotenv
-RESEND_API_KEY=re_your_api_key
-EMAIL_FROM_ADDRESS="Connfas <no-reply@mail.example.com>"
+BREVO_API_KEY=xkeysib_your_api_key
+EMAIL_FROM_ADDRESS="no-reply@example.com"
 ```
 
-`EMAIL_FROM_ADDRESS` must use the verified Resend domain. The Resend free plan
-currently includes 3,000 emails per month, with a limit of 100 emails per day;
-check Resend's [current pricing](https://resend.com/pricing). For Render, add
-`RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` to the FastAPI service's environment
-variables. For local development, put them in the repository `.env` file.
+`EMAIL_FROM_ADDRESS` must use a verified Brevo sender address or domain. Brevo
+quotas and pricing may vary, so check the current limits in your Brevo account.
+For Render, add `BREVO_API_KEY` and `EMAIL_FROM_ADDRESS` to the FastAPI service's
+environment variables. For local development, put them in the repository `.env`
+file.
+
+If Brevo is not configured, the backend can use SMTP instead. Configure
+`SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and, when required, `SMTP_USERNAME`
+and `SMTP_PASSWORD`. Set `SMTP_USE_SSL=true` for SMTP over SSL; otherwise the
+backend uses STARTTLS.
+
+The database is PostgreSQL hosted by Neon and served through the Render backend.
+Add Neon's PostgreSQL connection string to the FastAPI service as `DATABASE_URL`.
+Neon normally provides a `postgresql://...` or `postgresql+asyncpg://...` connection
+string; copy it directly from Neon and set it as a secret in Render.
+
+### Sign-up trials and billing
+
+New users sign up with an email address, verify it with the emailed one-time code,
+and select a billing region. New accounts receive a 30-day trial. After the trial,
+the app requires a paid subscription to generate or publish content:
+Accounts that existed before this billing migration keep their current access.
+
+| Billing region | Monthly price | Provider |
+| --- | ---: | --- |
+| APAC | ₹1,500 | Razorpay |
+| US | $500 | Stripe |
+| EMEA | €500 | Stripe |
+
+Set up the matching monthly plans in each payment provider before enabling
+checkout. Add these secrets/IDs to the Render FastAPI service environment (and
+to the local backend `.env` for development):
+
+```dotenv
+RAZORPAY_KEY_ID=...
+RAZORPAY_KEY_SECRET=...
+RAZORPAY_PLAN_ID=...
+RAZORPAY_WEBHOOK_SECRET=...
+
+STRIPE_SECRET_KEY=...
+STRIPE_PRICE_USD_ID=...
+STRIPE_PRICE_EUR_ID=...
+STRIPE_WEBHOOK_SECRET=...
+```
+
+Configure the provider webhooks to call
+`https://<your-render-backend>/billing/webhooks/razorpay` and
+`https://<your-render-backend>/billing/webhooks/stripe`, respectively, and
+subscribe to subscription activation/charge/cancellation events for Razorpay
+and checkout completion, subscription updates/deletion, and invoice paid/failed
+events for Stripe. The webhook secrets must match the signing secrets configured
+at each provider. Razorpay's plan and Stripe's price IDs must correspond to the
+monthly amounts in the table.
 
 Apply the database migration before starting the backend. Alembic reads
-`DATABASE_URL` from the environment or `.env` and
-converts PostgreSQL URLs to the synchronous `psycopg` driver; the API uses its
-configured asynchronous database driver:
+`DATABASE_URL` from the environment or `.env` and converts PostgreSQL URLs to the
+synchronous `psycopg` driver; the API uses its configured asynchronous database
+driver:
 
 ```bash
 uv run alembic upgrade head
@@ -55,16 +103,12 @@ uv run streamlit run streamlit_app.py
 
 The OTP API is available at `POST /auth/email/send-otp` and
 `POST /auth/email/verify-otp`. Codes expire after 10 minutes, are single-use,
-and have a resend cooldown and failed-attempt limit. Email verification reports
-whether an account already exists; creating accounts and establishing a signed-in
-session are not implemented yet. After verification, the UI displays a platform
-selection home page. For an existing Connfas user, selecting Facebook starts Meta
-OAuth, loads the user's Facebook Pages, generates a post draft from a topic, and
-publishes the reviewed draft to the selected Page. Configure Meta's OAuth redirect
-URI to match `META_REDIRECT_URI`, and set `FRONTEND_URL` to the Streamlit URL so
-the OAuth callback can return to the UI. Instagram, X, LinkedIn, and Pinterest are
-displayed as coming soon. New-user registration and a signed-in session are not
-implemented; sign up remains a placeholder.
+and have a resend cooldown and failed-attempt limit. The verification endpoint
+creates new accounts and starts a server-side session for both sign-up and sign-in.
+The billing API exposes `POST /billing/status` and `POST /billing/checkout`.
+Configure Meta's OAuth redirect URI to match `META_REDIRECT_URI`, and set
+`FRONTEND_URL` to the Streamlit URL so the OAuth callback can return to the UI.
+Instagram, X, LinkedIn, and Pinterest are displayed as coming soon.
 
 ### Staying signed in across the Facebook redirect
 

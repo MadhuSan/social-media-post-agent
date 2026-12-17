@@ -71,11 +71,37 @@ def _apply_session(session: dict, token: str) -> None:
         st.session_state.pop(key, None)
 
 
-def _facebook_oauth_url(user_id: str) -> str:
+def _facebook_oauth_url(user_id: str, session_token: str) -> str:
     return (
         f"{BACKEND_API_URL}/auth/meta/login?"
-        f"{urlencode({'user_id': user_id, 'frontend': 'true'})}"
+        f"{urlencode({'user_id': user_id, 'frontend': 'true', 'session_token': session_token})}"
     )
+
+
+def _billing_status(token: str) -> dict | None:
+    try:
+        response = httpx.post(
+            f"{BACKEND_API_URL}/billing/status",
+            json={"session_token": token},
+            timeout=10,
+        )
+    except httpx.RequestError:
+        st.error("Could not load your subscription status. Check that the backend is running.")
+        return None
+    if not response.is_success:
+        st.error(_error_detail(response, "Could not load your subscription status."))
+        return None
+    try:
+        return response.json()
+    except ValueError:
+        st.error("Connfas returned an invalid subscription status.")
+        return None
+
+
+def _format_price(currency: str, amount_minor: int) -> str:
+    symbol = {"INR": "₹", "USD": "$", "EUR": "€"}.get(currency, f"{currency} ")
+    amount = amount_minor / 100
+    return f"{symbol}{amount:,.0f}"
 
 
 # A full-page trip to Facebook and back starts a NEW Streamlit session, so
@@ -402,7 +428,67 @@ if notice := st.session_state.pop("meta_notice", None):
 
 if st.session_state.get("otp_verified"):
     current_page = st.session_state.setdefault("current_page", "home")
-    if current_page == "home":
+    token = st.session_state.get("session_token")
+    billing_status = _billing_status(token) if token else None
+    if billing_status:
+        if not billing_status["has_access"]:
+            current_page = "billing"
+        elif current_page == "billing":
+            current_page = "home"
+        st.session_state["current_page"] = current_page
+
+    if current_page == "billing":
+        st.markdown(
+            """
+            <div class="app-heading">
+                <div class="brand-kicker">Connfas subscription</div>
+                <h1>Choose a plan to continue</h1>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if billing_status:
+            price = _format_price(
+                billing_status["currency"],
+                billing_status["amount_minor"],
+            )
+            reason = (
+                "Your trial or billing period has ended."
+                if billing_status["status"] == "expired"
+                else "Your subscription is not active."
+            )
+            st.info(
+                f"{reason} The {billing_status['billing_region']} plan is "
+                f"{price} per month."
+            )
+        if st.button("Continue to secure checkout", type="primary"):
+            try:
+                response = httpx.post(
+                    f"{BACKEND_API_URL}/billing/checkout",
+                    json={"session_token": token},
+                    timeout=25,
+                )
+            except httpx.RequestError:
+                st.error("Could not connect to the payment service. Please try again.")
+            else:
+                if response.is_success:
+                    checkout_url = response.json().get("checkout_url")
+                    if checkout_url:
+                        st.link_button(
+                            "Open secure checkout",
+                            checkout_url,
+                            type="primary",
+                            use_container_width=True,
+                        )
+                    else:
+                        st.error("The payment service returned an invalid checkout link.")
+                else:
+                    st.error(_error_detail(response, "Could not start checkout."))
+        st.caption(
+            "Your account access will resume after the payment provider confirms "
+            "your subscription."
+        )
+    elif current_page == "home":
         st.markdown(
             """
             <div class="app-heading">
@@ -418,6 +504,9 @@ if st.session_state.get("otp_verified"):
             f'{html.escape(st.session_state["otp_email"])}</div>',
             unsafe_allow_html=True,
         )
+        if billing_status and billing_status["status"] == "trial":
+            trial_end = billing_status.get("trial_ends_at")
+            st.info(f"Free trial ends: {trial_end}.")
 
         platforms = (
             ("Facebook", "f", "Connect a Facebook Page", True),
@@ -474,7 +563,10 @@ if st.session_state.get("otp_verified"):
                 "Account registration is required before connecting Facebook."
             )
         elif not social_account_id:
-            oauth_url = _facebook_oauth_url(user_id)
+            oauth_url = _facebook_oauth_url(
+                user_id,
+                st.session_state["session_token"],
+            )
             st.markdown(
                 "Connect the Facebook account that manages the Page you want to publish to. "
                 "The Page selector will appear here after the connection completes."
@@ -491,6 +583,11 @@ if st.session_state.get("otp_verified"):
                     response = httpx.get(
                         f"{BACKEND_API_URL}/social-accounts/"
                         f"{social_account_id}/facebook-pages",
+                        headers={
+                            "Authorization": (
+                                f"Bearer {st.session_state['session_token']}"
+                            )
+                        },
                         timeout=35,
                     )
                 except httpx.RequestError:
@@ -573,7 +670,7 @@ if st.session_state.get("otp_verified"):
             if user_id and social_account_id:
                 st.markdown(
                     f'<a class="oauth-connect-button" '
-                    f'href="{html.escape(_facebook_oauth_url(user_id), quote=True)}" '
+                    f'href="{html.escape(_facebook_oauth_url(user_id, st.session_state["session_token"]), quote=True)}" '
                     'target="_self">Reconnect Facebook</a>',
                     unsafe_allow_html=True,
                 )
@@ -592,6 +689,11 @@ if st.session_state.get("otp_verified"):
                 response = httpx.get(
                     f"{BACKEND_API_URL}/social-accounts/"
                     f"{social_account_id}/facebook-pages",
+                    headers={
+                        "Authorization": (
+                            f"Bearer {st.session_state['session_token']}"
+                        )
+                    },
                     timeout=35,
                 )
             except httpx.RequestError:
@@ -685,6 +787,11 @@ if st.session_state.get("otp_verified"):
                                 "social_account_id": social_account_id,
                                 "search_query": search_query.strip(),
                             },
+                            headers={
+                                "Authorization": (
+                                    f"Bearer {st.session_state['session_token']}"
+                                )
+                            },
                             timeout=300,
                         )
                     except httpx.RequestError:
@@ -710,6 +817,11 @@ if st.session_state.get("otp_verified"):
                 response = httpx.get(
                     f"{BACKEND_API_URL}/users/{user_id}/content-drafts",
                     params={"status": "pending"},
+                    headers={
+                        "Authorization": (
+                            f"Bearer {st.session_state['session_token']}"
+                        )
+                    },
                     timeout=20,
                 )
             except httpx.RequestError:
@@ -745,6 +857,11 @@ if st.session_state.get("otp_verified"):
                             f"{BACKEND_API_URL}/users/{user_id}/content-drafts/"
                             f"{draft['id']}/approve",
                             json={"facebook_page_id": selected_page["id"]},
+                            headers={
+                                "Authorization": (
+                                    f"Bearer {st.session_state['session_token']}"
+                                )
+                            },
                             timeout=45,
                         )
                     except httpx.RequestError:
@@ -796,6 +913,9 @@ if st.session_state.get("otp_verified"):
             "selected_platform",
             "current_page",
             "show_sign_in",
+            "show_sign_up",
+            "auth_intent",
+            "billing_region",
             "user_id",
             "facebook_social_account_id",
             "facebook_pages",
@@ -807,6 +927,8 @@ if st.session_state.get("otp_verified"):
             st.session_state.pop(key, None)
         st.rerun()
 else:
+    if notice := st.session_state.pop("auth_notice", None):
+        st.info(notice)
     st.markdown(
         """
         <div class="hero-content">
@@ -825,17 +947,20 @@ else:
 
     if sign_in_clicked:
         st.session_state["show_sign_in"] = True
+        st.session_state["show_sign_up"] = False
+        st.session_state["auth_intent"] = "sign_in"
         st.session_state.pop("otp_email", None)
         st.session_state.pop("otp_verified", None)
         st.session_state.pop("current_page", None)
     elif sign_up_clicked:
         st.session_state["show_sign_in"] = False
+        st.session_state["show_sign_up"] = True
+        st.session_state["auth_intent"] = "sign_up"
+        st.session_state.pop("otp_email", None)
 
-    if sign_up_clicked:
-        st.info("Sign up is not connected yet.")
-
-    if st.session_state.get("show_sign_in"):
+    if st.session_state.get("show_sign_in") or st.session_state.get("show_sign_up"):
         otp_email = st.session_state.get("otp_email")
+        intent = st.session_state.get("auth_intent", "sign_in")
 
         if otp_email is None:
             with st.form("request_email_otp_form"):
@@ -844,8 +969,25 @@ else:
                     placeholder="Enter your email address",
                     autocomplete="email",
                 )
+                billing_region = None
+                if intent == "sign_up":
+                    st.caption(
+                        "Get 30 days free. Choose your billing region for the "
+                        "monthly price after the trial."
+                    )
+                    billing_region = st.selectbox(
+                        "Billing region",
+                        options=("APAC", "US", "EMEA"),
+                        format_func=lambda region: {
+                            "APAC": "APAC — ₹1,500/month",
+                            "US": "United States — $500/month",
+                            "EMEA": "EMEA — €500/month",
+                        }[region],
+                    )
                 request_otp = st.form_submit_button(
-                    "Send verification code",
+                    "Send sign-up verification code"
+                    if intent == "sign_up"
+                    else "Send verification code",
                     type="primary",
                     use_container_width=True,
                 )
@@ -862,6 +1004,7 @@ else:
                 else:
                     if response.is_success:
                         st.session_state["otp_email"] = email.strip().lower()
+                        st.session_state["billing_region"] = billing_region
                         st.session_state.pop("otp_verified", None)
                         st.success("If the address can receive email, a verification code has been sent.")
                         st.rerun()
@@ -894,7 +1037,12 @@ else:
                 try:
                     response = httpx.post(
                         f"{BACKEND_API_URL}/auth/email/verify-otp",
-                        json={"email": otp_email, "code": code},
+                        json={
+                            "email": otp_email,
+                            "code": code,
+                            "intent": intent,
+                            "billing_region": st.session_state.get("billing_region"),
+                        },
                         timeout=20,
                     )
                 except httpx.RequestError:
@@ -902,6 +1050,13 @@ else:
                 else:
                     if response.is_success:
                         result = response.json()
+                        if intent == "sign_in" and not result.get("session_token"):
+                            st.session_state["auth_notice"] = (
+                                "No Connfas account was found for this email. "
+                                "Choose Sign up to create one."
+                            )
+                            st.session_state.pop("otp_email", None)
+                            st.rerun()
                         st.session_state["otp_verified"] = result["verified"]
                         st.session_state["existing_user"] = result["existing_user"]
                         st.session_state["user_id"] = result["user_id"]

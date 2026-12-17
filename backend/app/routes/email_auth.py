@@ -6,17 +6,20 @@ import smtplib
 import ssl
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from typing import Literal, Self
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, model_validator
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from ..config import settings
 from ..db.database import get_db
-from ..db.models import EmailOtp, User
+from ..db.models import EmailOtp, Subscription, User
+from ..services.billing import new_trial_subscription
 from ..services.sessions import create_session
 
 
@@ -36,6 +39,14 @@ class SendOtpRequest(BaseModel):
 class VerifyOtpRequest(BaseModel):
     email: EmailStr
     code: str = Field(pattern=r"^\d{6}$")
+    intent: Literal["sign_in", "sign_up"] = "sign_in"
+    billing_region: Literal["APAC", "US", "EMEA"] | None = None
+
+    @model_validator(mode="after")
+    def require_billing_region_for_signup(self) -> Self:
+        if self.intent == "sign_up" and self.billing_region is None:
+            raise ValueError("Select a billing region to create your account.")
+        return self
 
 
 class SendOtpResponse(BaseModel):
@@ -248,16 +259,54 @@ async def verify_email_otp(
             detail="The verification code is invalid or expired.",
         )
 
-    await db.delete(otp_record)
-    await db.commit()
-
     existing_user = await db.scalar(
         select(User)
         .where(func.lower(User.email) == email)
         .limit(1)
     )
+    if existing_user is None and request.intent == "sign_up":
+        if request.billing_region is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Select a billing region to create your account.",
+            )
+        existing_user = User(
+            name=email.partition("@")[0][:255],
+            email=email,
+        )
+        db.add(existing_user)
+        await db.flush()
+        db.add(new_trial_subscription(existing_user.id, request.billing_region))
+    elif existing_user is not None and request.intent == "sign_up":
+        subscription = await db.scalar(
+            select(Subscription).where(Subscription.user_id == existing_user.id)
+        )
+        if subscription is None:
+            if request.billing_region is None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Select a billing region to create your account.",
+                )
+            db.add(
+                new_trial_subscription(existing_user.id, request.billing_region)
+            )
+
+    await db.delete(otp_record)
     session_token = None
     if existing_user is not None:
+        session_token = await create_session(db, existing_user.id)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing_user = await db.scalar(
+            select(User)
+            .where(func.lower(User.email) == email)
+            .limit(1)
+        )
+        if existing_user is None:
+            raise
+        await db.delete(otp_record)
         session_token = await create_session(db, existing_user.id)
         await db.commit()
 

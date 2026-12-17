@@ -13,6 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..db.database import get_db
 from ..db.models import OAuthState, User
+from ..services.billing import (
+    require_authenticated_user,
+    require_subscription_access,
+)
 from ..services.sessions import create_session, resolve_session
 from ..services.social_accounts import upsert_social_account
 from ..services.token_encryption import encrypt_token
@@ -109,6 +113,7 @@ async def consume_frontend_handoff(
 async def meta_login(
     user_id: UUID = Query(...),
     frontend: bool = Query(default=False),
+    session_token: str | None = Query(default=None, min_length=32, max_length=128),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -117,6 +122,17 @@ async def meta_login(
 
     if await db.get(User, user_id) is None:
         raise HTTPException(status_code=404, detail="User not found")
+    if frontend:
+        authenticated_user_id = await require_authenticated_user(
+            db,
+            f"Bearer {session_token}" if session_token else None,
+        )
+        if authenticated_user_id != user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="You cannot connect Facebook for another user's account.",
+            )
+    await require_subscription_access(db, user_id)
 
     # Generate a cryptographically secure random state
     state = secrets.token_urlsafe(32)
