@@ -110,7 +110,7 @@ async def _send_otp_email(email: str, code: str) -> None:
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 response = await client.post(
-                    "https://brevo.com",
+                    "https://api.brevo.com/v3/smtp/email",
                     headers={
                         "accept": "application/json",
                         "api-key": settings.BREVO_API_KEY,
