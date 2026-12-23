@@ -20,20 +20,30 @@ Run it locally with:
 uv run streamlit run streamlit_app.py
 ```
 
-The Sign in flow requests and verifies an email one-time code through the FastAPI
-backend. OTP delivery uses Resend's HTTPS API. Create a Resend API key, verify a
-domain you own in Resend, and configure the backend environment:
+The sign-in and signup flows send email one-time codes through the FastAPI
+backend. Configure email delivery with a Brevo API key and sender address, or
+with the SMTP settings supported in `backend/app/config.py`:
 
 ```dotenv
-RESEND_API_KEY=re_your_api_key
-EMAIL_FROM_ADDRESS="Connfas <no-reply@mail.example.com>"
+BREVO_API_KEY=your_brevo_api_key
+EMAIL_FROM_ADDRESS=no-reply@mail.example.com
 ```
 
-`EMAIL_FROM_ADDRESS` must use the verified Resend domain. The Resend free plan
-currently includes 3,000 emails per month, with a limit of 100 emails per day;
-check Resend's [current pricing](https://resend.com/pricing). For Render, add
-`RESEND_API_KEY` and `EMAIL_FROM_ADDRESS` to the FastAPI service's environment
-variables. For local development, put them in the repository `.env` file.
+`EMAIL_FROM_ADDRESS` must be authorized by your email provider. Email
+verification is required for signup. Phone verification is optional; configure
+Twilio Programmable Messaging only if you want to enable the SMS verification
+choice:
+
+```dotenv
+TWILIO_ACCOUNT_SID=AC...
+TWILIO_AUTH_TOKEN=...
+TWILIO_FROM_PHONE=+15551234567
+```
+
+Do not commit provider credentials. For Render, add these variables to the
+FastAPI service's environment; for local development, put them in `.env`.
+Browser location is requested through the browser's geolocation permission and
+requires HTTPS outside localhost.
 
 Apply the database migration before starting the backend. Alembic reads
 `DATABASE_URL` from the environment or `.env` and
@@ -53,18 +63,21 @@ uv run uvicorn backend.app.main:app --reload --port 8000
 uv run streamlit run streamlit_app.py
 ```
 
-The OTP API is available at `POST /auth/email/send-otp` and
-`POST /auth/email/verify-otp`. Codes expire after 10 minutes, are single-use,
-and have a resend cooldown and failed-attempt limit. Email verification reports
-whether an account already exists; creating accounts and establishing a signed-in
-session are not implemented yet. After verification, the UI displays a platform
-selection home page. For an existing Connfas user, selecting Facebook starts Meta
-OAuth, loads the user's Facebook Pages, generates a post draft from a topic, and
-publishes the reviewed draft to the selected Page. Configure Meta's OAuth redirect
-URI to match `META_REDIRECT_URI`, and set `FRONTEND_URL` to the Streamlit URL so
-the OAuth callback can return to the UI. Instagram, X, LinkedIn, and Pinterest are
-displayed as coming soon. New-user registration and a signed-in session are not
-implemented; sign up remains a placeholder.
+Signup collects a name, email, E.164 phone number, and browser location. Email OTP
+verification is required; phone OTP verification can be skipped. After email
+verification, users create a password. New accounts receive a one-calendar-month
+trial and are signed in automatically. Passwords are stored as scrypt hashes.
+Existing accounts can sign in with their password or the existing email OTP flow.
+Apply `uv run alembic upgrade head` to add signup and trial fields before
+deploying.
+
+After sign-in, the UI displays a platform-selection home page. For an existing
+Connfas user, selecting Facebook starts Meta OAuth, loads the user's Facebook
+Pages, generates a post draft from a topic, and publishes the reviewed draft to
+the selected Page. Configure Meta's OAuth redirect URI to match
+`META_REDIRECT_URI`, and set `FRONTEND_URL` to the Streamlit URL so the OAuth
+callback can return to the UI. Instagram, X, LinkedIn, and Pinterest are displayed
+as coming soon.
 
 ### Staying signed in across the Facebook redirect
 

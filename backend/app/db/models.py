@@ -22,6 +22,7 @@ class Base(DeclarativeBase):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("phone", name="uq_users_phone"),)
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
@@ -37,6 +38,38 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(
         String(255),
         unique=True,
+        nullable=True,
+    )
+
+    first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+    last_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+    phone: Mapped[str | None] = mapped_column(
+        String(16),
+        nullable=True,
+    )
+
+    phone_verified: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    location_latitude: Mapped[float | None] = mapped_column(nullable=True)
+
+    location_longitude: Mapped[float | None] = mapped_column(nullable=True)
+
+    trial_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    trial_ends_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
         nullable=True,
     )
 
@@ -84,6 +117,52 @@ class EmailOtp(Base):
         nullable=False,
         default=0,
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+
+class PendingSignup(Base):
+    __tablename__ = "pending_signups"
+    __table_args__ = (
+        UniqueConstraint("phone", name="uq_pending_signups_phone"),
+    )
+
+    email: Mapped[str] = mapped_column(String(255), primary_key=True)
+    phone: Mapped[str] = mapped_column(String(16), nullable=False)
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    location_latitude: Mapped[float] = mapped_column(nullable=False)
+    location_longitude: Mapped[float] = mapped_column(nullable=False)
+    email_otp_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    phone_otp_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    email_verified: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+    phone_verified: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+    failed_email_attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    failed_phone_attempts: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default="0",
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
