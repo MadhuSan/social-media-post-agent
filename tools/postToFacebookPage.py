@@ -55,7 +55,7 @@ async def post_content(page_id: str, access_token: str, content: str | None) -> 
     """Post content to the Facebook page using the Graph API."""
     if content is None:
         content = "Content is provided by LLM."
-    url = f"https://facebook.com{settings.META_API_VERSION}/{page_id}/feed"
+    url = f"https://graph.facebook.com/{settings.META_API_VERSION}/{page_id}/feed"
 
     data = {
         "message": content,
