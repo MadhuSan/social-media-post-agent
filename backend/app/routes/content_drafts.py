@@ -79,10 +79,10 @@ async def create_content_draft(
 
         result = await graph.ainvoke(
             {
-                "system_prompt": ...,
-                "user_prompt": ...,
-                "search_query": ...,
-                "social_account_id": ...,
+                "system_prompt": system_prompt,
+                "user_prompt": user_prompt,
+                "search_query": generation_request.search_query,
+                "social_account_id": str(account.id),
             }
         )
 
