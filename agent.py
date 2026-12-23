@@ -1,17 +1,19 @@
-from typing import Any, TypedDict
+import asyncio
+import json
+from typing import TypedDict
 
 from langgraph.graph import END, START, StateGraph
-from tools.webSearch import search
-from tools.postToFacebookPage import save_content_draft
 from models import model
 import prompts.birdsPrompt
-import json
+from tools.postToFacebookPage import save_content_draft
+from tools.webSearch import search
 
 with open("config.json", encoding="utf-8") as config_file:
     config = json.load(config_file)
-url=config.get("website_url")
+url = config.get("website_url")
 system_prompt = prompts.birdsPrompt.system_prompt
 user_prompt = prompts.birdsPrompt.user_prompt
+
 
 class FacebookPostState(TypedDict, total=False):
     system_prompt: str
@@ -23,13 +25,13 @@ class FacebookPostState(TypedDict, total=False):
     draft_result: dict[str, str]
 
 
-def search_node(state: FacebookPostState) -> FacebookPostState:
-    search_result = search.invoke({"query": state["search_query"]})
+async def search_node(state: FacebookPostState) -> FacebookPostState:
+    search_result = await search.ainvoke({"query": state["search_query"]})
     return {"search_result": search_result}
 
 
-def generate_content_node(state: FacebookPostState) -> FacebookPostState:
-    response = model.invoke(
+async def generate_content_node(state: FacebookPostState) -> FacebookPostState:
+    response = await model.ainvoke(
         [
             {"role": "system", "content": state["system_prompt"]},
             {
@@ -45,12 +47,12 @@ def generate_content_node(state: FacebookPostState) -> FacebookPostState:
     return {"generated_content": response.content}
 
 
-def save_draft_node(state: FacebookPostState) -> FacebookPostState:
+async def save_draft_node(state: FacebookPostState) -> FacebookPostState:
     social_account_id = state.get("social_account_id")
     if not social_account_id:
         raise RuntimeError("social_account_id is required to save a draft")
 
-    draft_result = save_content_draft.invoke(
+    draft_result = await save_content_draft.ainvoke(
         {
             "social_account_id": social_account_id,
             "content": state["generated_content"],
@@ -71,20 +73,20 @@ workflow.add_edge("save_draft", END)
 
 graph = workflow.compile()
 
+
 if __name__ == "__main__":
     search_query = input("What would you like to post about? ").strip()
     if not search_query:
         raise ValueError("A search topic is required")
 
-    result = graph.invoke(
-        {
-            "system_prompt": system_prompt,
-            "user_prompt": user_prompt,
-            "search_query": search_query,
-            
-            "social_account_id": "SOCIAL_ACCOUNT_UUID",
-            #"social_account_id": "987637f9-8cb5-4e4f-b18d-d1b2d02bc6dd",
-        }
+    result = asyncio.run(
+        graph.ainvoke(
+            {
+                "system_prompt": system_prompt,
+                "user_prompt": user_prompt,
+                "search_query": search_query,
+                "social_account_id": "SOCIAL_ACCOUNT_UUID",
+            }
+        )
     )
-    
     print(result)
