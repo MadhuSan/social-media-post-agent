@@ -77,15 +77,15 @@ async def create_content_draft(
         from agent import graph
         from prompts.birdsPrompt import system_prompt, user_prompt
 
-        result = await run_in_threadpool(
-            graph.invoke,
+        result = await graph.ainvoke(
             {
-                "system_prompt": system_prompt,
-                "user_prompt": user_prompt,
-                "search_query": generation_request.search_query,
-                "social_account_id": str(account.id),
-            },
+                "system_prompt": ...,
+                "user_prompt": ...,
+                "search_query": ...,
+                "social_account_id": ...,
+            }
         )
+
         draft_id = UUID(result["draft_result"]["id"])
     except Exception as error:
         logger.exception("Content draft agent failed")
