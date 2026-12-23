@@ -6,10 +6,15 @@ from urllib.parse import urlencode
 
 import httpx
 import streamlit as st
+import streamlit.components.v1 as components
 
 
 BACKGROUND_IMAGE = Path(__file__).parent / "assets" / "connfas-network.jpg"
 BACKEND_API_URL = os.getenv("CONNFAS_API_URL", "http://localhost:8000").rstrip("/")
+browser_location = components.declare_component(
+    "connfas_browser_location",
+    path=str(Path(__file__).parent / "components" / "browser_location"),
+)
 
 st.set_page_config(
     page_title="Connfas",
@@ -76,6 +81,332 @@ def _facebook_oauth_url(user_id: str) -> str:
         f"{BACKEND_API_URL}/auth/meta/login?"
         f"{urlencode({'user_id': user_id, 'frontend': 'true'})}"
     )
+
+
+def _clear_signup_state() -> None:
+    for key in (
+        "signup_stage",
+        "signup_data",
+        "signup_location",
+        "signup_email",
+        "signup_phone",
+        "signup_browser_location",
+        "signup_first_name",
+        "signup_last_name",
+        "signup_email_input",
+        "signup_phone_input",
+        "signup_password",
+        "signup_confirm_password",
+    ):
+        st.session_state.pop(key, None)
+
+
+def _render_signup_page() -> None:
+    st.markdown(
+        """
+        <div class="app-heading">
+            <div class="brand-kicker">Create your Connfas account</div>
+            <h1>Sign up</h1>
+        </div>
+        <p class="app-description">Verify your email to start your one-month trial. Phone verification is optional.</p>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    stage = st.session_state.setdefault("signup_stage", "details")
+    if stage == "details":
+        location = browser_location(key="signup_browser_location", default=None)
+        if isinstance(location, dict):
+            if location.get("status") == "ready":
+                st.session_state["signup_location"] = location
+            elif location.get("status") == "error":
+                st.warning(
+                    "Connfas needs browser location access to capture your location. "
+                    "Allow access and try again."
+                )
+
+        signup_location = st.session_state.get("signup_location")
+        if signup_location:
+            st.success(
+                "Location captured automatically "
+                f"({signup_location['latitude']:.4f}, {signup_location['longitude']:.4f})."
+            )
+        else:
+            st.info("Requesting your location from the browser…")
+
+        with st.form("signup_details_form"):
+            first_name_column, last_name_column = st.columns(2)
+            with first_name_column:
+                first_name = st.text_input(
+                    "First name",
+                    max_chars=100,
+                    key="signup_first_name",
+                )
+            with last_name_column:
+                last_name = st.text_input(
+                    "Last name",
+                    max_chars=100,
+                    key="signup_last_name",
+                )
+            email = st.text_input(
+                "Email address",
+                placeholder="you@example.com",
+                autocomplete="email",
+                key="signup_email_input",
+            )
+            phone = st.text_input(
+                "Phone number",
+                placeholder="+14155552671",
+                help="Include the country code, for example +1 415 555 2671.",
+                key="signup_phone_input",
+            )
+            request_codes = st.form_submit_button(
+                "Send email verification code",
+                type="primary",
+                use_container_width=True,
+                disabled=not signup_location,
+            )
+
+        if request_codes:
+            payload = {
+                "first_name": first_name,
+                "last_name": last_name,
+                "email": email.strip().lower(),
+                "phone": "".join(phone.split()),
+                "location_latitude": signup_location["latitude"],
+                "location_longitude": signup_location["longitude"],
+            }
+            try:
+                response = httpx.post(
+                    f"{BACKEND_API_URL}/auth/signup/send-otps",
+                    json=payload,
+                    timeout=30,
+                )
+            except httpx.RequestError:
+                st.error("Could not connect to Connfas. Check that the backend is running.")
+            else:
+                if response.is_success:
+                    st.session_state["signup_data"] = payload
+                    st.session_state["signup_email"] = payload["email"]
+                    st.session_state["signup_phone"] = payload["phone"]
+                    st.session_state["signup_stage"] = "verify_email"
+                    st.rerun()
+                else:
+                    st.error(
+                        _error_detail(
+                            response,
+                            f"Could not send verification codes (HTTP {response.status_code}).",
+                        )
+                    )
+
+    elif stage == "verify_email":
+        channel = "email"
+        destination = st.session_state["signup_email"]
+        st.caption(f"Enter the six-digit code sent to {destination}.")
+        with st.form(f"signup_{channel}_otp_form"):
+            code = st.text_input(
+                "Verification code",
+                max_chars=6,
+                autocomplete="one-time-code",
+            )
+            verify = st.form_submit_button(
+                f"Verify {channel}",
+                type="primary",
+                use_container_width=True,
+            )
+        if verify:
+            try:
+                response = httpx.post(
+                    f"{BACKEND_API_URL}/auth/signup/verify-otp",
+                    json={
+                        "email": st.session_state["signup_email"],
+                        "channel": channel,
+                        "code": code,
+                    },
+                    timeout=20,
+                )
+            except httpx.RequestError:
+                st.error("Could not connect to Connfas. Check that the backend is running.")
+            else:
+                if response.is_success:
+                    st.session_state["signup_stage"] = "optional_phone"
+                    st.rerun()
+                else:
+                    st.error(
+                        _error_detail(
+                            response,
+                            f"Could not verify the code (HTTP {response.status_code}).",
+                        )
+                    )
+
+    elif stage == "optional_phone":
+        st.success("Your email address is verified.")
+        st.caption(
+            f"Verify {st.session_state['signup_phone']} by SMS, or skip phone "
+            "verification and continue."
+        )
+        st.caption("Optional SMS verification requires Twilio to be configured.")
+        verify_column, skip_column = st.columns(2)
+        with verify_column:
+            verify_phone = st.button(
+                "Verify phone (optional)",
+                type="primary",
+                use_container_width=True,
+            )
+        with skip_column:
+            skip_phone = st.button(
+                "Skip for now",
+                use_container_width=True,
+            )
+
+        if verify_phone:
+            try:
+                response = httpx.post(
+                    f"{BACKEND_API_URL}/auth/signup/send-phone-otp",
+                    json={"email": st.session_state["signup_email"]},
+                    timeout=30,
+                )
+            except httpx.RequestError:
+                st.error("Could not connect to Connfas. Check that the backend is running.")
+            else:
+                if response.is_success:
+                    st.session_state["signup_stage"] = "verify_phone"
+                    st.rerun()
+                else:
+                    st.error(
+                        _error_detail(
+                            response,
+                            f"Could not send the phone verification code "
+                            f"(HTTP {response.status_code}).",
+                        )
+                    )
+        if skip_phone:
+            st.session_state["signup_stage"] = "set_password"
+            st.rerun()
+
+    elif stage == "verify_phone":
+        st.caption(
+            f"Enter the six-digit code sent to {st.session_state['signup_phone']}."
+        )
+        with st.form("signup_phone_otp_form"):
+            code = st.text_input(
+                "Phone verification code",
+                max_chars=6,
+                autocomplete="one-time-code",
+            )
+            verify = st.form_submit_button(
+                "Verify phone",
+                type="primary",
+                use_container_width=True,
+            )
+        if verify:
+            try:
+                response = httpx.post(
+                    f"{BACKEND_API_URL}/auth/signup/verify-otp",
+                    json={
+                        "email": st.session_state["signup_email"],
+                        "channel": "phone",
+                        "code": code,
+                    },
+                    timeout=20,
+                )
+            except httpx.RequestError:
+                st.error("Could not connect to Connfas. Check that the backend is running.")
+            else:
+                if response.is_success:
+                    st.session_state["signup_stage"] = "set_password"
+                    st.rerun()
+                else:
+                    st.error(
+                        _error_detail(
+                            response,
+                            f"Could not verify the code (HTTP {response.status_code}).",
+                        )
+                    )
+
+        if st.button("Skip phone verification", key="skip_phone_otp"):
+            st.session_state["signup_stage"] = "set_password"
+            st.rerun()
+
+    elif stage == "set_password":
+        st.success(
+            "Your email address is verified. Phone verification is optional."
+        )
+        with st.form("signup_password_form"):
+            password = st.text_input(
+                "Create password",
+                type="password",
+                help="Use at least 8 characters.",
+                key="signup_password",
+            )
+            confirm_password = st.text_input(
+                "Confirm password",
+                type="password",
+                key="signup_confirm_password",
+            )
+            complete = st.form_submit_button(
+                "Create account",
+                type="primary",
+                use_container_width=True,
+            )
+
+        if complete:
+            if password != confirm_password:
+                st.error("The passwords do not match.")
+            elif len(password) < 8:
+                st.error("Your password must contain at least 8 characters.")
+            else:
+                try:
+                    response = httpx.post(
+                        f"{BACKEND_API_URL}/auth/signup/complete",
+                        json={
+                            "email": st.session_state["signup_email"],
+                            "password": password,
+                        },
+                        timeout=30,
+                    )
+                except httpx.RequestError:
+                    st.error(
+                        "Could not connect to Connfas. Check that the backend is running."
+                    )
+                else:
+                    if response.is_success:
+                        result = response.json()
+                        token = result["session_token"]
+                        st.session_state["otp_verified"] = True
+                        st.session_state["otp_email"] = result["email"]
+                        st.session_state["existing_user"] = True
+                        st.session_state["user_id"] = result["user_id"]
+                        st.session_state["session_token"] = token
+                        st.session_state["current_page"] = "home"
+                        st.session_state["registration_notice"] = (
+                            "Your Connfas account is ready. Your one-month free trial "
+                            f"is active through {result['trial_ends_at'][:10]}."
+                        )
+                        st.session_state.pop("show_signup", None)
+                        st.session_state["_clear_signup_on_rerun"] = True
+                        st.query_params["sid"] = token
+                        st.rerun()
+                    else:
+                        st.error(
+                            _error_detail(
+                                response,
+                                f"Could not create your account (HTTP {response.status_code}).",
+                            )
+                        )
+
+    if stage != "details":
+        st.button(
+            "Start signup over",
+            key="restart_signup",
+            on_click=_clear_signup_state,
+        )
+
+
+# Remove form values on the first run after successful account creation; Streamlit
+# does not allow a widget's state to be changed after that widget is rendered.
+if st.session_state.pop("_clear_signup_on_rerun", False):
+    _clear_signup_state()
 
 
 # A full-page trip to Facebook and back starts a NEW Streamlit session, so
@@ -399,6 +730,8 @@ if notice := st.session_state.pop("meta_notice", None):
         st.success(notice)
     else:
         st.warning(notice)
+if notice := st.session_state.pop("registration_notice", None):
+    st.success(notice)
 
 if st.session_state.get("otp_verified"):
     current_page = st.session_state.setdefault("current_page", "home")
@@ -796,6 +1129,8 @@ if st.session_state.get("otp_verified"):
             "selected_platform",
             "current_page",
             "show_sign_in",
+            "show_signup",
+            "registration_notice",
             "user_id",
             "facebook_social_account_id",
             "facebook_pages",
@@ -807,154 +1142,223 @@ if st.session_state.get("otp_verified"):
             st.session_state.pop(key, None)
         st.rerun()
 else:
-    st.markdown(
-        """
-        <div class="hero-content">
-            <div class="brand-kicker">Social, made simpler</div>
-            <h1 class="hero-title">Connfas</h1>
-            <p class="hero-copy">Turn your ideas into thoughtful posts and share them with the people who matter.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-    sign_in_column, sign_up_column = st.columns(2, gap="medium")
-    with sign_in_column:
-        sign_in_clicked = st.button("Sign in", type="primary", use_container_width=True)
-    with sign_up_column:
-        sign_up_clicked = st.button("Sign up", type="secondary", use_container_width=True)
-
-    if sign_in_clicked:
-        st.session_state["show_sign_in"] = True
-        st.session_state.pop("otp_email", None)
-        st.session_state.pop("otp_verified", None)
-        st.session_state.pop("current_page", None)
-    elif sign_up_clicked:
-        st.session_state["show_sign_in"] = False
-
-    if sign_up_clicked:
-        st.info("Sign up is not connected yet.")
-
-    if st.session_state.get("show_sign_in"):
-        otp_email = st.session_state.get("otp_email")
-
-        if otp_email is None:
-            with st.form("request_email_otp_form"):
+    if st.session_state.get("show_signup"):
+        if st.button("Back to Connfas"):
+            st.session_state.pop("show_signup", None)
+            _clear_signup_state()
+            st.rerun()
+        _render_signup_page()
+    elif st.session_state.get("show_sign_in"):
+        sign_in_method = st.radio(
+            "Sign in with",
+            ("Email code", "Password"),
+            horizontal=True,
+            key="sign_in_method",
+        )
+        if sign_in_method == "Password":
+            with st.form("password_login_form"):
                 email = st.text_input(
                     "Email address",
-                    placeholder="Enter your email address",
+                    placeholder="you@example.com",
                     autocomplete="email",
                 )
-                request_otp = st.form_submit_button(
-                    "Send verification code",
+                password = st.text_input(
+                    "Password",
+                    type="password",
+                    autocomplete="current-password",
+                )
+                login = st.form_submit_button(
+                    "Sign in",
                     type="primary",
                     use_container_width=True,
                 )
-
-            if request_otp:
+            if login:
                 try:
                     response = httpx.post(
-                        f"{BACKEND_API_URL}/auth/email/send-otp",
-                        json={"email": email},
-                        timeout=20,
-                    )
-                except httpx.RequestError:
-                    st.error("Could not connect to Connfas. Check that the backend is running.")
-                else:
-                    if response.is_success:
-                        st.session_state["otp_email"] = email.strip().lower()
-                        st.session_state.pop("otp_verified", None)
-                        st.success("If the address can receive email, a verification code has been sent.")
-                        st.rerun()
-                    else:
-                        try:
-                            detail = response.json().get("detail")
-                        except ValueError:
-                            detail = None
-                        st.error(
-                            detail
-                            if isinstance(detail, str)
-                            else f"Could not send a verification code (HTTP {response.status_code})."
-                        )
-        else:
-            st.caption(f"Enter the verification code sent to {otp_email}.")
-            with st.form("verify_email_otp_form"):
-                code = st.text_input(
-                    "Verification code",
-                    placeholder="Enter the 6-digit code",
-                    max_chars=6,
-                    autocomplete="one-time-code",
-                )
-                verify_otp = st.form_submit_button(
-                    "Verify email",
-                    type="primary",
-                    use_container_width=True,
-                )
-
-            if verify_otp:
-                try:
-                    response = httpx.post(
-                        f"{BACKEND_API_URL}/auth/email/verify-otp",
-                        json={"email": otp_email, "code": code},
-                        timeout=20,
+                        f"{BACKEND_API_URL}/auth/password/login",
+                        json={"email": email, "password": password},
+                        timeout=30,
                     )
                 except httpx.RequestError:
                     st.error("Could not connect to Connfas. Check that the backend is running.")
                 else:
                     if response.is_success:
                         result = response.json()
-                        st.session_state["otp_verified"] = result["verified"]
-                        st.session_state["existing_user"] = result["existing_user"]
-                        st.session_state["user_id"] = result["user_id"]
-                        st.session_state["current_page"] = "home"
-                        st.session_state.pop("selected_platform", None)
-                        if token := result.get("session_token"):
-                            session, _, _ = _restore_session(token)
-                            if session is not None:
-                                _apply_session(session, token)
-                            else:
-                                st.session_state["session_token"] = token
-                            st.query_params["sid"] = token
-                        st.rerun()
-                    else:
-                        try:
-                            detail = response.json().get("detail")
-                        except ValueError:
-                            detail = None
-                        st.error(
-                            detail
-                            if isinstance(detail, str)
-                            else f"Could not verify the code (HTTP {response.status_code})."
+                        session, error_message, _ = _restore_session(
+                            result["session_token"]
                         )
+                        if session is not None:
+                            _apply_session(session, result["session_token"])
+                            st.session_state["current_page"] = "home"
+                            st.session_state.pop("show_sign_in", None)
+                            st.query_params["sid"] = result["session_token"]
+                            st.rerun()
+                        st.error(error_message or "Could not restore your Connfas session.")
+                    else:
+                        st.error(
+                            _error_detail(
+                                response,
+                                "Could not sign in. Check your email and password.",
+                            )
+                        )
+        else:
+            otp_email = st.session_state.get("otp_email")
 
-            resend_column, change_email_column = st.columns(2)
-            with resend_column:
-                resend_otp = st.button("Resend code", use_container_width=True)
-            with change_email_column:
-                change_email = st.button("Change email", use_container_width=True)
-
-            if resend_otp:
-                try:
-                    response = httpx.post(
-                        f"{BACKEND_API_URL}/auth/email/send-otp",
-                        json={"email": otp_email},
-                        timeout=20,
+            if otp_email is None:
+                with st.form("request_email_otp_form"):
+                    email = st.text_input(
+                        "Email address",
+                        placeholder="Enter your email address",
+                        autocomplete="email",
                     )
-                except httpx.RequestError:
-                    st.error("Could not connect to Connfas. Check that the backend is running.")
-                else:
-                    if response.is_success:
-                        st.success("If the address can receive email, a verification code has been sent.")
-                    else:
-                        try:
-                            detail = response.json().get("detail")
-                        except ValueError:
-                            detail = None
-                        st.error(
-                            detail
-                            if isinstance(detail, str)
-                            else f"Could not resend the code (HTTP {response.status_code})."
-                        )
+                    request_otp = st.form_submit_button(
+                        "Send verification code",
+                        type="primary",
+                        use_container_width=True,
+                    )
 
-            if change_email:
-                st.session_state.pop("otp_email", None)
-                st.rerun()
+                if request_otp:
+                    try:
+                        response = httpx.post(
+                            f"{BACKEND_API_URL}/auth/email/send-otp",
+                            json={"email": email},
+                            timeout=20,
+                        )
+                    except httpx.RequestError:
+                        st.error(
+                            "Could not connect to Connfas. Check that the backend is running."
+                        )
+                    else:
+                        if response.is_success:
+                            st.session_state["otp_email"] = email.strip().lower()
+                            st.session_state.pop("otp_verified", None)
+                            st.success(
+                                "If the address can receive email, a verification code has been sent."
+                            )
+                            st.rerun()
+                        else:
+                            st.error(
+                                _error_detail(
+                                    response,
+                                    "Could not send a verification code "
+                                    f"(HTTP {response.status_code}).",
+                                )
+                            )
+            else:
+                st.caption(f"Enter the verification code sent to {otp_email}.")
+                with st.form("verify_email_otp_form"):
+                    code = st.text_input(
+                        "Verification code",
+                        placeholder="Enter the 6-digit code",
+                        max_chars=6,
+                        autocomplete="one-time-code",
+                    )
+                    verify_otp = st.form_submit_button(
+                        "Verify email",
+                        type="primary",
+                        use_container_width=True,
+                    )
+
+                if verify_otp:
+                    try:
+                        response = httpx.post(
+                            f"{BACKEND_API_URL}/auth/email/verify-otp",
+                            json={"email": otp_email, "code": code},
+                            timeout=20,
+                        )
+                    except httpx.RequestError:
+                        st.error(
+                            "Could not connect to Connfas. Check that the backend is running."
+                        )
+                    else:
+                        if response.is_success:
+                            result = response.json()
+                            st.session_state["otp_verified"] = result["verified"]
+                            st.session_state["existing_user"] = result["existing_user"]
+                            st.session_state["user_id"] = result["user_id"]
+                            st.session_state["current_page"] = "home"
+                            st.session_state.pop("selected_platform", None)
+                            if token := result.get("session_token"):
+                                session, _, _ = _restore_session(token)
+                                if session is not None:
+                                    _apply_session(session, token)
+                                else:
+                                    st.session_state["session_token"] = token
+                                st.query_params["sid"] = token
+                            st.rerun()
+                        else:
+                            st.error(
+                                _error_detail(
+                                    response,
+                                    f"Could not verify the code (HTTP {response.status_code}).",
+                                )
+                            )
+
+                resend_column, change_email_column = st.columns(2)
+                with resend_column:
+                    resend_otp = st.button("Resend code", use_container_width=True)
+                with change_email_column:
+                    change_email = st.button("Change email", use_container_width=True)
+
+                if resend_otp:
+                    try:
+                        response = httpx.post(
+                            f"{BACKEND_API_URL}/auth/email/send-otp",
+                            json={"email": otp_email},
+                            timeout=20,
+                        )
+                    except httpx.RequestError:
+                        st.error(
+                            "Could not connect to Connfas. Check that the backend is running."
+                        )
+                    else:
+                        if response.is_success:
+                            st.success(
+                                "If the address can receive email, a verification code has been sent."
+                            )
+                        else:
+                            st.error(
+                                _error_detail(
+                                    response,
+                                    f"Could not resend the code (HTTP {response.status_code}).",
+                                )
+                            )
+
+                if change_email:
+                    st.session_state.pop("otp_email", None)
+                    st.rerun()
+    else:
+        st.markdown(
+            """
+            <div class="hero-content">
+                <div class="brand-kicker">Social, made simpler</div>
+                <h1 class="hero-title">Connfas</h1>
+                <p class="hero-copy">Turn your ideas into thoughtful posts and share them with the people who matter.</p>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        sign_in_column, sign_up_column = st.columns(2, gap="medium")
+        with sign_in_column:
+            sign_in_clicked = st.button(
+                "Sign in",
+                type="primary",
+                use_container_width=True,
+            )
+        with sign_up_column:
+            sign_up_clicked = st.button(
+                "Sign up",
+                type="secondary",
+                use_container_width=True,
+            )
+
+        if sign_in_clicked:
+            st.session_state["show_sign_in"] = True
+            st.session_state.pop("otp_email", None)
+            st.session_state.pop("otp_verified", None)
+            st.session_state.pop("current_page", None)
+        elif sign_up_clicked:
+            st.session_state["show_signup"] = True
+            st.session_state.pop("show_sign_in", None)
+            _clear_signup_state()
+            st.rerun()
