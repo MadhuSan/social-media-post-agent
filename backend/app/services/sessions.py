@@ -27,6 +27,7 @@ class SessionInfo:
     user_id: UUID
     email: str | None
     social_account_id: UUID | None
+    facebook_setup_required: bool
 
 
 def hash_token(token: str) -> str:
@@ -74,6 +75,7 @@ async def resolve_session(db: AsyncSession, token: str) -> SessionInfo | None:
         user_id=user.id,
         email=user.email,
         social_account_id=social_account_id,
+        facebook_setup_required=user.facebook_setup_required,
     )
 
 

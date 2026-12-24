@@ -57,6 +57,13 @@ class User(Base):
         server_default=false(),
     )
 
+    facebook_setup_required: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=false(),
+    )
+
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     location_latitude: Mapped[float | None] = mapped_column(nullable=True)

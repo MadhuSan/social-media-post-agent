@@ -84,6 +84,7 @@ class SignupCompleteResponse(BaseModel):
     user_id: str
     email: str
     session_token: str
+    facebook_setup_required: bool
     trial_started_at: datetime
     trial_ends_at: datetime
 
@@ -368,6 +369,7 @@ async def complete_signup(
         email=email,
         phone=pending.phone,
         phone_verified=pending.phone_verified,
+        facebook_setup_required=True,
         password_hash=password_hash,
         location_latitude=pending.location_latitude,
         location_longitude=pending.location_longitude,
@@ -391,6 +393,7 @@ async def complete_signup(
         user_id=str(user.id),
         email=email,
         session_token=session_token,
+        facebook_setup_required=user.facebook_setup_required,
         trial_started_at=user.trial_started_at,
         trial_ends_at=user.trial_ends_at,
     )

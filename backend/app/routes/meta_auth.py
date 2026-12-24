@@ -7,12 +7,12 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
 from ..db.database import get_db
-from ..db.models import OAuthState, User
+from ..db.models import FacebookPage, OAuthState, SocialAccount, User
 from ..services.sessions import create_session, resolve_session
 from ..services.social_accounts import upsert_social_account
 from ..services.token_encryption import encrypt_token
@@ -35,6 +35,7 @@ class FrontendHandoffResponse(BaseModel):
     user_id: UUID
     email: str | None
     social_account_id: UUID | None
+    facebook_setup_required: bool = False
 
 
 def _frontend_url(**params: str) -> str:
@@ -102,6 +103,7 @@ async def consume_frontend_handoff(
         user_id=info.user_id,
         email=info.email,
         social_account_id=info.social_account_id,
+        facebook_setup_required=info.facebook_setup_required,
     )
 
 
@@ -109,6 +111,8 @@ async def consume_frontend_handoff(
 async def meta_login(
     user_id: UUID = Query(...),
     frontend: bool = Query(default=False),
+    session_token: str | None = Query(default=None, min_length=32, max_length=128),
+    reauthenticate: bool = Query(default=False),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -117,6 +121,14 @@ async def meta_login(
 
     if await db.get(User, user_id) is None:
         raise HTTPException(status_code=404, detail="User not found")
+
+    if frontend:
+        session = await resolve_session(db, session_token) if session_token else None
+        if session is None or session.user_id != user_id:
+            raise HTTPException(
+                status_code=401,
+                detail="Your Connfas session is invalid. Please sign in again.",
+            )
 
     # Generate a cryptographically secure random state
     state = secrets.token_urlsafe(32)
@@ -153,8 +165,9 @@ async def meta_login(
         "state": state,
         "scope": ",".join(scopes),
         "response_type": "code",
-        "auth_type": "reauthenticate",
     }
+    if reauthenticate:
+        params["auth_type"] = "reauthenticate"
 
     request = httpx.Request(
         "GET",
@@ -314,6 +327,22 @@ async def meta_callback(
             "Meta user ID is missing.",
         )
 
+    existing_account = await db.scalar(
+        select(SocialAccount).where(
+            SocialAccount.user_id == user_id,
+            SocialAccount.provider == "facebook",
+        )
+    )
+    if (
+        existing_account is not None
+        and existing_account.provider_user_id != provider_user_id
+    ):
+        await db.execute(
+            delete(FacebookPage).where(
+                FacebookPage.social_account_id == existing_account.id
+            )
+        )
+
     social_account = await upsert_social_account(
         db,
         user_id=user_id,
@@ -321,6 +350,9 @@ async def meta_callback(
         provider_user_id=provider_user_id,
         access_token_encrypted=encrypt_token(user_access_token),
     )
+    user = await db.get(User, user_id)
+    if user is not None:
+        user.facebook_setup_required = False
     await db.commit()
 
     if redirect_to_frontend:

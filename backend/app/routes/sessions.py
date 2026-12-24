@@ -19,6 +19,7 @@ class SessionResponse(BaseModel):
     user_id: UUID
     email: str | None
     social_account_id: UUID | None
+    facebook_setup_required: bool = False
 
 
 @router.post("/restore", response_model=SessionResponse)
@@ -36,6 +37,7 @@ async def restore_session(
         user_id=info.user_id,
         email=info.email,
         social_account_id=info.social_account_id,
+        facebook_setup_required=info.facebook_setup_required,
     )
 
 

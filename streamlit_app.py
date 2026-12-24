@@ -67,6 +67,10 @@ def _apply_session(session: dict, token: str) -> None:
     st.session_state["existing_user"] = True
     st.session_state["user_id"] = session["user_id"]
     st.session_state["session_token"] = token
+    st.session_state["facebook_setup_required"] = session.get(
+        "facebook_setup_required",
+        False,
+    )
     if session.get("social_account_id"):
         st.session_state["facebook_social_account_id"] = session["social_account_id"]
     else:
@@ -76,10 +80,22 @@ def _apply_session(session: dict, token: str) -> None:
         st.session_state.pop(key, None)
 
 
-def _facebook_oauth_url(user_id: str) -> str:
+def _facebook_oauth_url(
+    user_id: str,
+    session_token: str,
+    *,
+    reauthenticate: bool = False,
+) -> str:
+    params = {
+        "user_id": user_id,
+        "frontend": "true",
+        "session_token": session_token,
+    }
+    if reauthenticate:
+        params["reauthenticate"] = "true"
     return (
         f"{BACKEND_API_URL}/auth/meta/login?"
-        f"{urlencode({'user_id': user_id, 'frontend': 'true'})}"
+        f"{urlencode(params)}"
     )
 
 
@@ -379,6 +395,20 @@ def _render_signup_page() -> None:
                         st.session_state["user_id"] = result["user_id"]
                         st.session_state["session_token"] = token
                         st.session_state["current_page"] = "home"
+                        st.session_state["facebook_setup_required"] = result.get(
+                            "facebook_setup_required",
+                            True,
+                        )
+                        for key in (
+                            "facebook_social_account_id",
+                            "facebook_pages",
+                            "facebook_draft",
+                            "selected_facebook_page_id",
+                            "facebook_publish_result",
+                            "selected_platform",
+                        ):
+                            st.session_state.pop(key, None)
+                        st.session_state["current_page"] = "facebook_setup"
                         st.session_state["registration_notice"] = (
                             "Your Connfas account is ready. Your one-month free trial "
                             f"is active through {result['trial_ends_at'][:10]}."
@@ -735,7 +765,40 @@ if notice := st.session_state.pop("registration_notice", None):
 
 if st.session_state.get("otp_verified"):
     current_page = st.session_state.setdefault("current_page", "home")
-    if current_page == "home":
+    if st.session_state.get("facebook_setup_required"):
+        current_page = "facebook_setup"
+        st.session_state["current_page"] = current_page
+
+    if current_page == "facebook_setup":
+        st.markdown(
+            """
+            <div class="app-heading">
+                <div class="brand-kicker">One last step</div>
+                <h1>Connect your Facebook account</h1>
+            </div>
+            <p class="app-description">
+                Sign in to the Facebook account you want to use with this Connfas account.
+                Facebook will ask you to authenticate again before continuing.
+            </p>
+            """,
+            unsafe_allow_html=True,
+        )
+        user_id = st.session_state.get("user_id")
+        session_token = st.session_state.get("session_token")
+        if user_id and session_token:
+            oauth_url = _facebook_oauth_url(
+                user_id,
+                session_token,
+                reauthenticate=True,
+            )
+            st.markdown(
+                f'<a class="oauth-connect-button" href="{html.escape(oauth_url, quote=True)}" '
+                'target="_self">Continue to Facebook login</a>',
+                unsafe_allow_html=True,
+            )
+        else:
+            st.error("Your Connfas session is unavailable. Please sign in again.")
+    elif current_page == "home":
         st.markdown(
             """
             <div class="app-heading">
@@ -807,16 +870,24 @@ if st.session_state.get("otp_verified"):
                 "Account registration is required before connecting Facebook."
             )
         elif not social_account_id:
-            oauth_url = _facebook_oauth_url(user_id)
+            session_token = st.session_state.get("session_token")
+            oauth_url = (
+                _facebook_oauth_url(user_id, session_token)
+                if session_token
+                else ""
+            )
             st.markdown(
                 "Connect the Facebook account that manages the Page you want to publish to. "
                 "The Page selector will appear here after the connection completes."
             )
-            st.markdown(
-                f'<a class="oauth-connect-button" href="{html.escape(oauth_url, quote=True)}" '
-                'target="_self">Connect Facebook</a>',
-                unsafe_allow_html=True,
-            )
+            if oauth_url:
+                st.markdown(
+                    f'<a class="oauth-connect-button" href="{html.escape(oauth_url, quote=True)}" '
+                    'target="_self">Connect Facebook</a>',
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.error("Your Connfas session is unavailable. Please sign in again.")
         else:
             pages = st.session_state.get("facebook_pages")
             if pages is None:
@@ -904,12 +975,19 @@ if st.session_state.get("otp_verified"):
                 st.query_params.pop("facebook_page_id", None)
                 st.rerun()
             if user_id and social_account_id:
-                st.markdown(
-                    f'<a class="oauth-connect-button" '
-                    f'href="{html.escape(_facebook_oauth_url(user_id), quote=True)}" '
-                    'target="_self">Reconnect Facebook</a>',
-                    unsafe_allow_html=True,
+                session_token = st.session_state.get("session_token")
+                oauth_url = (
+                    _facebook_oauth_url(user_id, session_token)
+                    if session_token
+                    else ""
                 )
+                if oauth_url:
+                    st.markdown(
+                        f'<a class="oauth-connect-button" '
+                        f'href="{html.escape(oauth_url, quote=True)}" '
+                        'target="_self">Reconnect Facebook</a>',
+                        unsafe_allow_html=True,
+                    )
 
     elif current_page == "content_creation":
         user_id = st.session_state.get("user_id")
@@ -1126,6 +1204,7 @@ if st.session_state.get("otp_verified"):
             "otp_email",
             "otp_verified",
             "existing_user",
+            "facebook_setup_required",
             "selected_platform",
             "current_page",
             "show_sign_in",

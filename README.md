@@ -65,9 +65,14 @@ uv run streamlit run streamlit_app.py
 
 Signup collects a name, email, E.164 phone number, and browser location. Email OTP
 verification is required; phone OTP verification can be skipped. After email
-verification, users create a password. New accounts receive a one-calendar-month
-trial and are signed in automatically. Passwords are stored as scrypt hashes.
-Existing accounts can sign in with their password or the existing email OTP flow.
+verification, users create a password and must complete fresh Facebook
+reauthentication before using the workspace. The browser's existing Facebook
+cookies are not cleared; Meta handles the reauthentication prompt. The new
+Facebook account and Pages are associated with that Connfas user, and Pages from
+a previously linked Facebook identity are removed if the identity changes.
+New accounts receive a one-calendar-month trial and are signed in automatically.
+Passwords are stored as scrypt hashes. Existing accounts can sign in with their
+password or the existing email OTP flow and use their saved Facebook connection.
 Apply `uv run alembic upgrade head` to add signup and trial fields before
 deploying.
 
