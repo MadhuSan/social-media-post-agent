@@ -153,6 +153,7 @@ async def meta_login(
         "state": state,
         "scope": ",".join(scopes),
         "response_type": "code",
+        "auth_type": "reauthenticate",
     }
 
     request = httpx.Request(
