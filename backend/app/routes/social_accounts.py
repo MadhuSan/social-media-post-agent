@@ -1,17 +1,17 @@
 from datetime import datetime
 from uuid import UUID
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..config import settings
+from ..auth import get_current_user_id, require_same_user
 from ..db.database import get_db
-from ..db.models import FacebookPage, SocialAccount, User
-from ..services.social_accounts import upsert_facebook_page, upsert_social_account
-from ..services.token_encryption import decrypt_token, encrypt_token
+from ..db.models import FacebookPage, SocialAccount
+from ..services.facebook import FacebookSyncError, sync_facebook_pages
+from ..services.social_accounts import upsert_social_account
+from ..services.token_encryption import encrypt_token
 
 
 router = APIRouter(tags=["Social Accounts"])
@@ -47,16 +47,13 @@ class FacebookPageResponse(BaseModel):
     "/users/{user_id}/social-accounts",
     response_model=SocialAccountResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_same_user)],
 )
 async def create_social_account(
     user_id: UUID,
     account_data: SocialAccountCreate,
     db: AsyncSession = Depends(get_db),
 ):
-    user = await db.get(User, user_id)
-    if user is None:
-        raise HTTPException(status_code=404, detail="User not found")
-
     social_account = await upsert_social_account(
         db,
         user_id=user_id,
@@ -75,10 +72,11 @@ async def create_social_account(
 )
 async def get_facebook_pages(
     social_account_id: UUID,
+    current_user_id: UUID = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     social_account = await db.get(SocialAccount, social_account_id)
-    if social_account is None:
+    if social_account is None or social_account.user_id != current_user_id:
         raise HTTPException(status_code=404, detail="Social account not found")
 
     if social_account.provider.lower() != "facebook":
@@ -87,39 +85,26 @@ async def get_facebook_pages(
             detail="The social account provider must be facebook.",
         )
 
-    url = f"https://graph.facebook.com/{settings.META_API_VERSION}/me/accounts"
-    params = {
-        "fields": "id,name,access_token",
-        "access_token": decrypt_token(social_account.access_token_encrypted),
-    }
-
-    async with httpx.AsyncClient() as client:
-        response = await client.get(url, params=params, timeout=30.0)
-
-    if response.status_code != 200:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Facebook returned an error while loading page details.",
-        )
-
-    pages = response.json().get("data", [])
-    saved_pages = []
-
-    for page_data in pages:
-        page_id = page_data.get("id")
-        page_access_token = page_data.get("access_token")
-        if not page_id or not page_access_token:
-            continue
-
-        page = await upsert_facebook_page(
-            db,
-            social_account_id=social_account_id,
-            page_id=page_id,
-            page_name=page_data.get("name"),
-            page_access_token_encrypted=encrypt_token(page_access_token),
-        )
-        saved_pages.append(page)
+    try:
+        pages = await sync_facebook_pages(db, social_account)
+    except FacebookSyncError:
+        # Still show an existing user the Page details saved earlier.
+        saved_pages = (
+            await db.scalars(
+                select(FacebookPage)
+                .where(FacebookPage.social_account_id == social_account_id)
+                .order_by(FacebookPage.created_at)
+            )
+        ).all()
+        if not saved_pages:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=(
+                    "Facebook returned an error while loading page details. "
+                    "Try reconnecting Facebook."
+                ),
+            ) from None
+        return saved_pages
 
     await db.commit()
-
-    return saved_pages
+    return pages

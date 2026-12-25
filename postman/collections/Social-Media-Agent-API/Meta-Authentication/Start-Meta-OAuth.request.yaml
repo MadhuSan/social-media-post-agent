@@ -1,12 +1,10 @@
 $kind: http-request
 name: Start Meta OAuth
 method: GET
-url: '{{baseUrl}}/auth/meta/login?user_id={{userId}}'
+url: '{{baseUrl}}/auth/meta/login'
 order: 1000
-queryParams:
-  - key: user_id
-    value: '{{userId}}'
-    description: UUID of the user to authenticate
+headers:
+  Authorization: Bearer {{sessionToken}}
 settings:
   followRedirects: false
 scripts:

@@ -3,7 +3,9 @@ name: Get Facebook Pages
 method: GET
 url: '{{baseUrl}}/social-accounts/{{socialAccountId}}/facebook-pages'
 order: 2000
-description: Fetches Facebook pages for a social account and upserts them in the database.
+description: Syncs the Facebook Pages of a social account into the database and returns them.
+headers:
+  Authorization: Bearer {{sessionToken}}
 pathVariables:
   - key: social_account_id
     value: '{{socialAccountId}}'

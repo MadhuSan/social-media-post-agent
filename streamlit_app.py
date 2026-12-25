@@ -2,7 +2,7 @@ import base64
 import html
 import os
 from pathlib import Path
-from urllib.parse import urlencode
+import re
 
 import httpx
 import streamlit as st
@@ -28,7 +28,50 @@ def _error_detail(response: httpx.Response, fallback: str) -> str:
         detail = response.json().get("detail")
     except ValueError:
         detail = None
+    if isinstance(detail, list) and detail:
+        # FastAPI validation errors.
+        field = str(detail[0].get("loc", ["value"])[-1]).replace("_", " ")
+        return f"Check the {field}: {detail[0].get('msg', 'it is not valid')}"
     return detail if isinstance(detail, str) else fallback
+
+
+def _clear_user_state() -> None:
+    st.query_params.clear()
+    for key in (
+        "session_token",
+        "otp_email",
+        "otp_verified",
+        "existing_user",
+        "selected_platform",
+        "current_page",
+        "show_sign_in",
+        "show_signup",
+        "registration_notice",
+        "user_id",
+        "facebook_social_account_id",
+        "facebook_pages",
+        "selected_facebook_page_id",
+        "facebook_draft",
+        "facebook_publish_result",
+        "meta_notice",
+    ):
+        st.session_state.pop(key, None)
+
+
+def _authorized_request(method: str, path: str, **kwargs) -> httpx.Response:
+    """Call the backend as the signed-in user."""
+    token = st.session_state.get("session_token")
+    response = httpx.request(
+        method,
+        f"{BACKEND_API_URL}{path}",
+        headers={"Authorization": f"Bearer {token}"} if token else {},
+        **kwargs,
+    )
+    if response.status_code == 401:
+        _clear_user_state()
+        st.session_state["meta_notice"] = "Your session has expired. Please sign in again."
+        st.rerun()
+    return response
 
 
 def _restore_session(token: str) -> tuple[dict | None, str | None, bool]:
@@ -76,10 +119,28 @@ def _apply_session(session: dict, token: str) -> None:
         st.session_state.pop(key, None)
 
 
-def _facebook_oauth_url(user_id: str) -> str:
-    return (
-        f"{BACKEND_API_URL}/auth/meta/login?"
-        f"{urlencode({'user_id': user_id, 'frontend': 'true'})}"
+@st.fragment(run_every="4m")
+def _render_facebook_connect_link(label: str) -> None:
+    # Each link holds a single-use OAuth state that expires after 10 minutes,
+    # so the link is refreshed while the page stays open.
+    try:
+        response = _authorized_request(
+            "GET",
+            "/auth/meta/login",
+            params={"frontend": "true"},
+            timeout=10,
+        )
+    except httpx.RequestError:
+        st.error("Could not connect to Connfas. Check that the backend is running.")
+        return
+    if response.status_code != 302:
+        st.error(_error_detail(response, "Could not start the Facebook connection."))
+        return
+    st.markdown(
+        f'<a class="oauth-connect-button" '
+        f'href="{html.escape(response.headers["location"], quote=True)}" '
+        f'target="_self">{label}</a>',
+        unsafe_allow_html=True,
     )
 
 
@@ -169,13 +230,22 @@ def _render_signup_page() -> None:
 
         if request_codes:
             payload = {
-                "first_name": first_name,
-                "last_name": last_name,
+                "first_name": first_name.strip(),
+                "last_name": last_name.strip(),
                 "email": email.strip().lower(),
-                "phone": "".join(phone.split()),
+                "phone": re.sub(r"[\s().-]", "", phone),
                 "location_latitude": signup_location["latitude"],
                 "location_longitude": signup_location["longitude"],
             }
+            if not (payload["first_name"] and payload["last_name"] and payload["email"]):
+                st.error("Enter your first name, last name and email address.")
+                return
+            if not re.fullmatch(r"\+[1-9]\d{7,14}", payload["phone"]):
+                st.error(
+                    "Enter your phone number with its country code, "
+                    "for example +14155552671."
+                )
+                return
             try:
                 response = httpx.post(
                     f"{BACKEND_API_URL}/auth/signup/send-otps",
@@ -236,6 +306,26 @@ def _render_signup_page() -> None:
                         _error_detail(
                             response,
                             f"Could not verify the code (HTTP {response.status_code}).",
+                        )
+                    )
+
+        if st.button("Resend code", key="resend_signup_code"):
+            try:
+                response = httpx.post(
+                    f"{BACKEND_API_URL}/auth/signup/send-otps",
+                    json=st.session_state["signup_data"],
+                    timeout=30,
+                )
+            except httpx.RequestError:
+                st.error("Could not connect to Connfas. Check that the backend is running.")
+            else:
+                if response.is_success:
+                    st.success("A new verification code has been sent.")
+                else:
+                    st.error(
+                        _error_detail(
+                            response,
+                            f"Could not resend the code (HTTP {response.status_code}).",
                         )
                     )
 
@@ -798,32 +888,21 @@ if st.session_state.get("otp_verified"):
             """,
             unsafe_allow_html=True,
         )
-        user_id = st.session_state.get("user_id")
         social_account_id = st.session_state.get("facebook_social_account_id")
 
-        if not user_id:
-            st.info(
-                "This email is verified, but no Connfas account exists for it yet. "
-                "Account registration is required before connecting Facebook."
-            )
-        elif not social_account_id:
-            oauth_url = _facebook_oauth_url(user_id)
+        if not social_account_id:
             st.markdown(
                 "Connect the Facebook account that manages the Page you want to publish to. "
                 "The Page selector will appear here after the connection completes."
             )
-            st.markdown(
-                f'<a class="oauth-connect-button" href="{html.escape(oauth_url, quote=True)}" '
-                'target="_self">Connect Facebook</a>',
-                unsafe_allow_html=True,
-            )
+            _render_facebook_connect_link("Connect Facebook")
         else:
             pages = st.session_state.get("facebook_pages")
             if pages is None:
                 try:
-                    response = httpx.get(
-                        f"{BACKEND_API_URL}/social-accounts/"
-                        f"{social_account_id}/facebook-pages",
+                    response = _authorized_request(
+                        "GET",
+                        f"/social-accounts/{social_account_id}/facebook-pages",
                         timeout=35,
                     )
                 except httpx.RequestError:
@@ -845,9 +924,8 @@ if st.session_state.get("otp_verified"):
 
             if pages:
                 page_by_id = {page["id"]: page for page in pages}
-                selected_page_id = st.session_state.get("selected_facebook_page_id")
-                if selected_page_id not in page_by_id:
-                    selected_page_id = pages[0]["id"]
+                if st.session_state.get("selected_facebook_page_id") not in page_by_id:
+                    st.session_state["selected_facebook_page_id"] = pages[0]["id"]
 
                 with st.container(border=True):
                     st.markdown("#### Available Pages")
@@ -858,7 +936,6 @@ if st.session_state.get("otp_verified"):
                     selected_page_id = st.radio(
                         "Available Facebook Pages",
                         options=list(page_by_id),
-                        index=list(page_by_id).index(selected_page_id),
                         format_func=lambda page_id: (
                             f"{page_by_id[page_id].get('page_name') or 'Facebook Page'}"
                             f"  |  Page ID: {page_by_id[page_id]['page_id']}"
@@ -903,13 +980,8 @@ if st.session_state.get("otp_verified"):
                 st.query_params["screen"] = "home"
                 st.query_params.pop("facebook_page_id", None)
                 st.rerun()
-            if user_id and social_account_id:
-                st.markdown(
-                    f'<a class="oauth-connect-button" '
-                    f'href="{html.escape(_facebook_oauth_url(user_id), quote=True)}" '
-                    'target="_self">Reconnect Facebook</a>',
-                    unsafe_allow_html=True,
-                )
+            if social_account_id:
+                _render_facebook_connect_link("Reconnect Facebook")
 
     elif current_page == "content_creation":
         user_id = st.session_state.get("user_id")
@@ -922,9 +994,9 @@ if st.session_state.get("otp_verified"):
         pages = st.session_state.get("facebook_pages")
         if pages is None and social_account_id:
             try:
-                response = httpx.get(
-                    f"{BACKEND_API_URL}/social-accounts/"
-                    f"{social_account_id}/facebook-pages",
+                response = _authorized_request(
+                    "GET",
+                    f"/social-accounts/{social_account_id}/facebook-pages",
                     timeout=35,
                 )
             except httpx.RequestError:
@@ -1012,8 +1084,9 @@ if st.session_state.get("otp_verified"):
             else:
                 with st.spinner("Generating your post draft. This may take a few minutes..."):
                     try:
-                        response = httpx.post(
-                            f"{BACKEND_API_URL}/users/{user_id}/content-drafts",
+                        response = _authorized_request(
+                            "POST",
+                            f"/users/{user_id}/content-drafts",
                             json={
                                 "social_account_id": social_account_id,
                                 "search_query": search_query.strip(),
@@ -1040,8 +1113,9 @@ if st.session_state.get("otp_verified"):
         draft = st.session_state.get("facebook_draft")
         if draft is None and user_id:
             try:
-                response = httpx.get(
-                    f"{BACKEND_API_URL}/users/{user_id}/content-drafts",
+                response = _authorized_request(
+                    "GET",
+                    f"/users/{user_id}/content-drafts",
                     params={"status": "pending"},
                     timeout=20,
                 )
@@ -1074,9 +1148,9 @@ if st.session_state.get("otp_verified"):
                     use_container_width=True,
                 ):
                     try:
-                        response = httpx.post(
-                            f"{BACKEND_API_URL}/users/{user_id}/content-drafts/"
-                            f"{draft['id']}/approve",
+                        response = _authorized_request(
+                            "POST",
+                            f"/users/{user_id}/content-drafts/{draft['id']}/approve",
                             json={"facebook_page_id": selected_page["id"]},
                             timeout=45,
                         )
@@ -1104,6 +1178,9 @@ if st.session_state.get("otp_verified"):
             if st.button("Back to Page Selection", use_container_width=True):
                 st.session_state["current_page"] = "page_selection"
                 st.query_params["screen"] = "page_selection"
+                # Left in the URL, this would override every new Page choice.
+                st.query_params.pop("facebook_page_id", None)
+                st.session_state["selected_facebook_page_id"] = selected_page["id"]
                 st.rerun()
 
     else:
@@ -1120,26 +1197,7 @@ if st.session_state.get("otp_verified"):
                 )
             except httpx.RequestError:
                 pass
-        st.query_params.clear()
-        for key in (
-            "session_token",
-            "otp_email",
-            "otp_verified",
-            "existing_user",
-            "selected_platform",
-            "current_page",
-            "show_sign_in",
-            "show_signup",
-            "registration_notice",
-            "user_id",
-            "facebook_social_account_id",
-            "facebook_pages",
-            "selected_facebook_page_id",
-            "facebook_draft",
-            "facebook_publish_result",
-            "meta_notice",
-        ):
-            st.session_state.pop(key, None)
+        _clear_user_state()
         st.rerun()
 else:
     if st.session_state.get("show_signup"):
@@ -1149,6 +1207,10 @@ else:
             st.rerun()
         _render_signup_page()
     elif st.session_state.get("show_sign_in"):
+        if st.button("Back to Connfas"):
+            st.session_state.pop("show_sign_in", None)
+            st.session_state.pop("otp_email", None)
+            st.rerun()
         sign_in_method = st.radio(
             "Sign in with",
             ("Email code", "Password"),
@@ -1273,6 +1335,17 @@ else:
                     else:
                         if response.is_success:
                             result = response.json()
+                            if not result["existing_user"]:
+                                st.session_state.pop("otp_email", None)
+                                st.session_state.pop("show_sign_in", None)
+                                _clear_signup_state()
+                                st.session_state["signup_email_input"] = otp_email
+                                st.session_state["show_signup"] = True
+                                st.session_state["meta_notice"] = (
+                                    "No Connfas account exists for this email yet. "
+                                    "Please sign up."
+                                )
+                                st.rerun()
                             st.session_state["otp_verified"] = result["verified"]
                             st.session_state["existing_user"] = result["existing_user"]
                             st.session_state["user_id"] = result["user_id"]
@@ -1357,6 +1430,7 @@ else:
             st.session_state.pop("otp_email", None)
             st.session_state.pop("otp_verified", None)
             st.session_state.pop("current_page", None)
+            st.rerun()
         elif sign_up_clicked:
             st.session_state["show_signup"] = True
             st.session_state.pop("show_sign_in", None)
