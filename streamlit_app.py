@@ -23,6 +23,25 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+_NO_PAGES_HELP = """
+<div class="page-help">
+  <h4>Create a Facebook Page</h4>
+  <ol>
+    <li>Open <a href="https://www.facebook.com/pages/create" target="_blank">facebook.com/pages/create</a>
+        and log in with the same Facebook account you connected to Connfas.
+        In the Facebook mobile app, go to Menu, then Pages, then Create.</li>
+    <li>Enter a Page name and choose a category. A bio is optional.</li>
+    <li>Select <strong>Create Page</strong>. Contact details and photos can be added later.</li>
+    <li>Return to Connfas and select <strong>Reconnect Facebook</strong> below.</li>
+    <li>On Facebook's permission screen, edit the access if asked, select your new Page
+        and continue.</li>
+  </ol>
+  <p><strong>Already have a Page?</strong> Reconnect Facebook and make sure the Page is
+     selected on the permission screen. You need full control of the Page.</p>
+</div>
+"""
+
+
 def _error_detail(response: httpx.Response, fallback: str) -> str:
     try:
         detail = response.json().get("detail")
@@ -775,6 +794,23 @@ st.markdown(
             white-space: pre-wrap;
         }}
 
+        .page-help {{
+            background: rgba(5, 20, 36, 0.72);
+            border: 1px solid rgba(155, 231, 255, 0.42);
+            border-radius: 0.7rem;
+            color: #ffffff;
+            margin: 0.75rem 0 1.25rem;
+            padding: 0.85rem 1rem;
+        }}
+
+        .page-help h4 {{
+            color: #9be7ff;
+        }}
+
+        .page-help a {{
+            color: #9be7ff;
+        }}
+
         .selected-page {{
             background: rgba(5, 20, 36, 0.72);
             border: 1px solid rgba(155, 231, 255, 0.42);
@@ -963,11 +999,8 @@ if st.session_state.get("otp_verified"):
                     st.query_params["facebook_page_id"] = selected_page_id
                     st.rerun()
             elif pages == []:
-                st.warning(
-                    "No Facebook Pages were shared with Connfas. Choose Reconnect "
-                    "Facebook and select the Pages you want to use on Facebook's "
-                    "permission screen."
-                )
+                st.warning("Facebook Pages are not available for this Facebook account.")
+                st.markdown(_NO_PAGES_HELP, unsafe_allow_html=True)
             if st.button("Refresh Facebook Pages"):
                 st.session_state.pop("facebook_pages", None)
                 st.rerun()

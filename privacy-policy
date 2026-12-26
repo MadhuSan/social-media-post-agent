@@ -1,26 +1,3 @@
-# Privacy Policy for social media post agent
+The privacy policy is served by the backend at `/privacy-policy`.
+Edit it in `backend/app/routes/legal.py`.
 
-Last updated: September 2026
-
-At social media post agent, we respect your privacy. This Privacy Policy explains how we handle data when you use our automation tools to connect with the Meta Ads API, Facebook Pages, or Instagram Graph API.
-
-### 1. Data We Collect
-When you create a Connfas account, we collect your first and last name, email
-address, phone number, password hash, and browser-provided location
-coordinates. We store account details and trial dates in the application's
-configured database. We do not store your plaintext password.
-
-### 2. How Data is Used
-We use your account details to provide Connfas, verify your email address, and
-manage your account and trial. Phone verification is optional. Location is
-requested from your browser and saved with your account. We do not sell your
-personal information.
-
-### 3. Third-Party Services
-Verification emails are sent through the email provider configured by the
-service operator. If you choose phone verification, SMS is sent through Twilio.
-Connecting Facebook or Instagram involves Meta Platforms, Inc. Data handled by
-those providers is subject to their privacy policies.
-
-### 4. Contact Us
-If you have any questions about this Privacy Policy, you can contact us via our developer portal profile.

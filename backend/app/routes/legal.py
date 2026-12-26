@@ -1,0 +1,210 @@
+"""Public legal pages. Meta's app settings link to these.
+
+Keep the privacy policy in step with what the code actually collects and which
+services it sends data to.
+"""
+
+from fastapi import APIRouter
+from fastapi.responses import HTMLResponse
+
+
+router = APIRouter(tags=["Legal"], default_response_class=HTMLResponse)
+
+OPERATOR = "Connfas"
+CONTACT_EMAIL = "madhugange@gmail.com"
+DELETION_DAYS = 30
+LAST_UPDATED = "26 December 2026"
+
+_CONTACT_LINK = f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
+
+
+def _page(title: str, body: str) -> str:
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{title} - Connfas</title>
+  <style>
+    body {{ font-family: system-ui, sans-serif; line-height: 1.6; color: #172b3a;
+           max-width: 46rem; margin: 0 auto; padding: 1.5rem; }}
+    h2 {{ margin-top: 2rem; font-size: 1.2rem; }}
+    footer {{ margin-top: 3rem; font-size: 0.9rem; }}
+  </style>
+</head>
+<body>
+  <h1>{title}</h1>
+  <p>Last updated: {LAST_UPDATED}</p>
+  {body}
+  <footer>
+    <a href="/privacy-policy">Privacy Policy</a> |
+    <a href="/terms">Terms of Service</a> |
+    <a href="/data-deletion">Data Deletion</a>
+  </footer>
+</body>
+</html>"""
+
+
+_PRIVACY_POLICY = f"""
+<p>{OPERATOR} ("we") runs the Connfas application, which helps you draft posts
+and publish them to your Facebook Pages. This policy explains what we collect,
+why, who receives it and how to have it deleted. Contact us at {_CONTACT_LINK}.</p>
+
+<h2>Information we collect</h2>
+<ul>
+  <li><strong>Account details:</strong> first and last name, email address, phone
+      number, whether the phone number was verified, and your trial dates.</li>
+  <li><strong>Password:</strong> stored only as a salted hash, never as plain text.</li>
+  <li><strong>Location:</strong> the latitude and longitude your browser provides,
+      with your permission, when you sign up.</li>
+  <li><strong>Verification codes:</strong> one-time codes are stored as hashes and
+      expire after 10 minutes. Details from an unfinished signup are held
+      temporarily and removed after they expire.</li>
+  <li><strong>Posts:</strong> the drafts created for you, their publishing status,
+      the Facebook post ID and any publishing error.</li>
+  <li><strong>Sign-in and technical data:</strong> a hashed sign-in token that
+      lasts up to 12 hours, and server logs kept by our hosting providers, such as
+      IP address, time and pages requested.</li>
+</ul>
+
+<h2>Information from Facebook</h2>
+<p>If you choose to connect Facebook, we request the
+<code>pages_show_list</code>, <code>pages_read_engagement</code> and
+<code>pages_manage_posts</code> permissions and store:</p>
+<ul>
+  <li>the Facebook user ID issued to our application;</li>
+  <li>access tokens for your account and for the Pages you share, stored
+      encrypted;</li>
+  <li>the ID and name of each Page you share.</li>
+</ul>
+<p>We do not receive your Facebook password, and we do not collect your friends
+list or messages.</p>
+
+<h2>How we use information</h2>
+<p>We use it to create and secure your account, verify your email or phone,
+show your Facebook Pages, create post drafts, publish a post when you choose to
+publish it, manage your trial and fix problems. We do not sell your personal
+information or use Facebook data for advertising.</p>
+
+<h2>Who receives information</h2>
+<ul>
+  <li><strong>Meta (Facebook):</strong> to connect your account, list your Pages
+      and publish your posts.</li>
+  <li><strong>Our email delivery provider (such as Brevo):</strong> your email
+      address and verification code.</li>
+  <li><strong>Twilio:</strong> your phone number and code, only if you choose SMS
+      verification.</li>
+  <li><strong>DuckDuckGo:</strong> the post topic you enter, as a web search.</li>
+  <li><strong>Groq:</strong> the post topic and search results, to write the draft
+      using an AI model.</li>
+  <li><strong>LangSmith (LangChain):</strong> may record topics and drafts so we
+      can monitor how drafts are generated.</li>
+  <li><strong>Hosting providers (such as Render):</strong> they store and process
+      data needed to run the application.</li>
+  <li><strong>Streamlit:</strong> the framework behind our web interface may
+      collect anonymous usage statistics.</li>
+</ul>
+<p>We may also disclose information when the law requires it. These providers may
+process data outside your country and apply their own privacy policies. Please
+do not include personal or confidential information in post topics.</p>
+
+<h2>How long we keep information</h2>
+<p>We keep your account, Facebook connection and drafts until you ask us to
+delete them. A Page you stop sharing is removed the next time we refresh your
+Pages. Removing our application inside Facebook ends our access but does not by
+itself delete what we already stored. See
+<a href="/data-deletion">Data Deletion</a>.</p>
+
+<h2>Security</h2>
+<p>Facebook access tokens are encrypted and passwords are hashed. No system is
+completely secure. While you are signed in, the application's web address
+contains your sign-in token, so do not share it or include it in screenshots.</p>
+
+<h2>Your rights</h2>
+<p>You can ask to see, correct or delete your personal information by emailing
+{_CONTACT_LINK}. We respond within {DELETION_DAYS} days.</p>
+
+<h2>Children</h2>
+<p>Connfas is not intended for anyone under 18.</p>
+
+<h2>Changes</h2>
+<p>We will post changes on this page and update the date above.</p>
+"""
+
+
+_DATA_DELETION = f"""
+<h2>Delete your Connfas data</h2>
+<ol>
+  <li>Email {_CONTACT_LINK} from the address registered with Connfas, with the
+      subject <strong>Delete my data</strong>.</li>
+  <li>We may ask you to confirm that the account is yours.</li>
+  <li>Within {DELETION_DAYS} days we delete your account details, Facebook
+      connection and tokens, Page details and post drafts, and confirm by email.</li>
+</ol>
+<p>Copies in server logs or backups may remain for a limited time. Posts already
+published to Facebook stay on Facebook; delete them there.</p>
+
+<h2>Remove Connfas's access on Facebook</h2>
+<ol>
+  <li>In Facebook, open <strong>Settings &amp; privacy</strong>, then
+      <strong>Settings</strong>.</li>
+  <li>Open <strong>Business integrations</strong> (or <strong>Apps and
+      websites</strong>).</li>
+  <li>Select the Connfas application, which may be listed as "social media post
+      agent", and choose <strong>Remove</strong>.</li>
+</ol>
+<p>This stops our access. To delete the data we already stored, also send the
+email described above.</p>
+"""
+
+
+_TERMS = f"""
+<p>These terms apply when you use the Connfas application run by {OPERATOR}
+("we"). By creating an account you agree to them.</p>
+
+<h2>Your account</h2>
+<p>You must be at least 18, give accurate details and keep your password and
+sign-in links private. You are responsible for activity on your account.</p>
+
+<h2>Facebook and your content</h2>
+<p>Connect only accounts and Pages you are authorised to manage, and follow
+Meta's terms and policies. Drafts are generated by AI and may be wrong or
+unsuitable. Review each draft before publishing it. You are responsible for what
+you publish.</p>
+
+<h2>Acceptable use</h2>
+<p>Do not use Connfas to publish unlawful, misleading, hateful or infringing
+content, to send spam, or to interfere with the service or other users.</p>
+
+<h2>Free trial</h2>
+<p>New accounts receive a one-month free trial. We will tell you about any charges
+before they apply.</p>
+
+<h2>Suspension and closing your account</h2>
+<p>We may suspend accounts that break these terms. You can close your account at
+any time; see <a href="/data-deletion">Data Deletion</a>.</p>
+
+<h2>Disclaimer and liability</h2>
+<p>Connfas is provided "as is". We do not guarantee that it, or Facebook, will
+always be available or error free. To the extent the law allows, we are not
+liable for indirect or consequential losses from using the service.</p>
+
+<h2>Changes and contact</h2>
+<p>We will post changes on this page and update the date above. Questions:
+{_CONTACT_LINK}.</p>
+"""
+
+
+@router.get("/privacy-policy")
+async def privacy_policy():
+    return _page("Privacy Policy", _PRIVACY_POLICY)
+
+
+@router.get("/terms")
+async def terms_of_service():
+    return _page("Terms of Service", _TERMS)
+
+
+@router.get("/data-deletion")
+async def data_deletion():
+    return _page("Data Deletion", _DATA_DELETION)

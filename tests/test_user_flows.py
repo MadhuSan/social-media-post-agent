@@ -253,6 +253,15 @@ class UserFlowTests(unittest.TestCase):
         )[0].token_expires_at
         self.assertGreater(expires_at, datetime.now(timezone.utc) + timedelta(days=59))
 
+    def test_account_is_saved_when_facebook_has_no_pages(self):
+        user = self._sign_up()
+        self.meta.page_batches = [[]]
+
+        account_id = self._connect_facebook(user)
+
+        self.assertIsNotNone(account_id)
+        self.assertEqual(self._pages(user, account_id).json(), [])
+
     def test_saved_pages_are_shown_when_facebook_fails(self):
         user = self._sign_up()
         account_id = self._connect_facebook(user)

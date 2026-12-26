@@ -32,6 +32,29 @@ class StreamlitAppTests(unittest.TestCase):
         self.assertEqual([radio.label for radio in app.radio], ["Sign in with"])
 
     @patch("httpx.request", _fake_backend)
+    @patch(
+        "httpx.post",
+        lambda url, **kwargs: httpx.Response(
+            200,
+            json={"user_id": "user", "email": "a@b.com", "social_account_id": "account"},
+        ),
+    )
+    def test_return_from_facebook_without_pages_shows_how_to_create_one(self):
+        app = AppTest.from_file(APP, default_timeout=30)
+        app.query_params["sid"] = "token"
+        app.query_params["meta_status"] = "success"
+
+        app.run()
+
+        self.assertIn(
+            "Facebook Pages are not available for this Facebook account.",
+            [warning.value for warning in app.warning],
+        )
+        self.assertTrue(
+            any("Create a Facebook Page" in item.value for item in app.markdown)
+        )
+
+    @patch("httpx.request", _fake_backend)
     def test_another_page_can_be_chosen_after_going_back(self):
         app = AppTest.from_file(APP, default_timeout=30)
         app.session_state["otp_verified"] = True

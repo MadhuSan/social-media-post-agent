@@ -97,6 +97,22 @@ The Facebook connect, social account, Facebook Page and content draft endpoints
 require the session token returned by sign-in or signup, sent as
 `Authorization: Bearer <token>`. A user can only access their own data.
 
+### Legal pages and deletion requests
+
+The backend serves `/privacy-policy`, `/terms` and `/data-deletion` from
+`backend/app/routes/legal.py`. Use these URLs in the Meta app settings, and
+update the policy when the data collected or the services used change.
+
+To fulfil a deletion request, confirm the sender owns the account, then run:
+
+```sql
+DELETE FROM users WHERE lower(email) = 'person@example.com';
+DELETE FROM email_otps WHERE email = 'person@example.com';
+DELETE FROM pending_signups WHERE email = 'person@example.com';
+```
+
+Deleting the user also removes their social accounts, Pages, drafts and sessions.
+
 ### Tests
 
 ```bash

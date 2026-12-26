@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from .routes.email_auth import router as email_auth_router
 from .routes.meta_auth import router as meta_auth_router
 from .routes.content_drafts import router as content_drafts_router
+from .routes.legal import router as legal_router
 from .routes.sessions import router as sessions_router
 from .routes.signup import router as signup_router
 from .routes.social_accounts import router as social_accounts_router
@@ -21,6 +22,7 @@ app.include_router(signup_router)
 app.include_router(content_drafts_router)
 app.include_router(social_accounts_router)
 app.include_router(users_router)
+app.include_router(legal_router)
 
 
 @app.get("/")
@@ -36,15 +38,3 @@ async def health_check():
         "status": "healthy"
     }
 
-from fastapi.responses import HTMLResponse
-
-@app.get("/privacy-policy", response_class=HTMLResponse)
-async def privacy_policy():
-    return """
-    <html>
-        <body>
-            <h1>Privacy Policy</h1>
-            <p>This app does not store or share your personal data.</p>
-        </body>
-    </html>
-    """
