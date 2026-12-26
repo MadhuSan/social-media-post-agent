@@ -7,7 +7,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
 from ..auth import require_same_user
 from ..config import settings
@@ -82,14 +81,13 @@ async def create_content_draft(
         from agent import graph
         from prompts.birdsPrompt import system_prompt, user_prompt
 
-        result = await run_in_threadpool(
-            graph.invoke,
+        result = await graph.ainvoke(
             {
                 "system_prompt": system_prompt,
                 "user_prompt": user_prompt,
                 "search_query": generation_request.search_query,
                 "social_account_id": str(account.id),
-            },
+            }
         )
         draft_id = UUID(result["draft_result"]["id"])
     except Exception as error:
