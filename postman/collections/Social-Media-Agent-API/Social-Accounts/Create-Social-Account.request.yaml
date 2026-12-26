@@ -3,6 +3,8 @@ name: Create Social Account
 method: POST
 url: '{{baseUrl}}/users/{{userId}}/social-accounts'
 order: 1000
+headers:
+  Authorization: Bearer {{sessionToken}}
 pathVariables:
   - key: user_id
     value: '{{userId}}'

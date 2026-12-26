@@ -29,6 +29,9 @@ from .email_auth import (
 router = APIRouter(prefix="/auth", tags=["Signup and Password Authentication"])
 logger = logging.getLogger(__name__)
 
+# Time allowed to finish signup (optional phone check, password) after verifying email.
+SIGNUP_COMPLETION_TTL = timedelta(minutes=30)
+
 
 class SignupOtpRequest(BaseModel):
     first_name: str = Field(min_length=1, max_length=100)
@@ -175,17 +178,21 @@ async def send_signup_otps(
             detail="Please wait before requesting new verification codes.",
         )
 
-    phone_in_use = await db.scalar(
-        select(PendingSignup.email).where(
+    same_phone = await db.scalar(
+        select(PendingSignup).where(
             PendingSignup.phone == request.phone,
             PendingSignup.email != email,
         )
     )
-    if phone_in_use is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="A signup is already pending for this phone number.",
-        )
+    if same_phone is not None:
+        if same_phone.email_verified or now - same_phone.created_at < OTP_RESEND_COOLDOWN:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="A signup is already pending for this phone number.",
+            )
+        # Most likely the same person correcting a mistyped email address.
+        await db.delete(same_phone)
+        await db.flush()
 
     email_code = f"{secrets.randbelow(10**6):06d}"
     if pending is None:
@@ -225,7 +232,13 @@ async def send_signup_otps(
             status_code=status.HTTP_409_CONFLICT,
             detail="A signup is already pending for this email address or phone number.",
         ) from None
-    await _send_otp_email(email, email_code)
+    try:
+        await _send_otp_email(email, email_code)
+    except HTTPException:
+        # Otherwise the resend cooldown would block an immediate retry.
+        await db.execute(delete(PendingSignup).where(PendingSignup.email == email))
+        await db.commit()
+        raise
     return SignupOtpResponse(
         message="An email verification code has been sent."
     )
@@ -331,6 +344,7 @@ async def verify_signup_otp(
     if is_email:
         pending.email_verified = True
         pending.email_otp_hash = None
+        pending.expires_at = now + SIGNUP_COMPLETION_TTL
     else:
         pending.phone_verified = True
         pending.phone_otp_hash = None

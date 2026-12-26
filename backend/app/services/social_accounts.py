@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,6 +18,18 @@ async def upsert_social_account(
     token_expires_at: datetime | None = None,
 ) -> SocialAccount:
     normalized_provider = provider.strip().lower()
+    # Pages of a previously linked provider account must not carry over.
+    await db.execute(
+        delete(FacebookPage).where(
+            FacebookPage.social_account_id.in_(
+                select(SocialAccount.id).where(
+                    SocialAccount.user_id == user_id,
+                    SocialAccount.provider == normalized_provider,
+                    SocialAccount.provider_user_id != provider_user_id,
+                )
+            )
+        )
+    )
     statement = (
         insert(SocialAccount)
         .values(

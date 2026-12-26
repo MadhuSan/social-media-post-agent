@@ -74,7 +74,9 @@ deploying.
 After sign-in, the UI displays a platform-selection home page. For an existing
 Connfas user, selecting Facebook starts Meta OAuth, loads the user's Facebook
 Pages, generates a post draft from a topic, and publishes the reviewed draft to
-the selected Page. Configure Meta's OAuth redirect URI to match
+the selected Page. Connecting exchanges Meta's token for a long-lived one and
+saves the Pages to `facebook_pages`; if Meta cannot be reached later, the saved
+Pages are shown. Configure Meta's OAuth redirect URI to match
 `META_REDIRECT_URI`, and set `FRONTEND_URL` to the Streamlit URL so the OAuth
 callback can return to the UI. Instagram, X, LinkedIn, and Pinterest are displayed
 as coming soon.
@@ -88,6 +90,38 @@ The Meta OAuth `state` is stored in the `oauth_states` table, so a backend reloa
 cannot break an in-flight login. Run `uv run alembic upgrade head` after pulling
 these changes. If Facebook is cancelled or fails, the user returns to the
 workspace (still signed in) with a message instead of the sign-in page.
+
+### API authentication
+
+The Facebook connect, social account, Facebook Page and content draft endpoints
+require the session token returned by sign-in or signup, sent as
+`Authorization: Bearer <token>`. A user can only access their own data.
+
+### Legal pages and deletion requests
+
+The backend serves `/privacy-policy`, `/terms` and `/data-deletion` from
+`backend/app/routes/legal.py`. Use these URLs in the Meta app settings, and
+update the policy when the data collected or the services used change.
+
+To fulfil a deletion request, confirm the sender owns the account, then run:
+
+```sql
+DELETE FROM users WHERE lower(email) = 'person@example.com';
+DELETE FROM email_otps WHERE email = 'person@example.com';
+DELETE FROM pending_signups WHERE email = 'person@example.com';
+```
+
+Deleting the user also removes their social accounts, Pages, drafts and sessions.
+
+### Tests
+
+```bash
+uv run python -m unittest discover -s tests
+```
+
+The user flow tests are skipped unless `TEST_DATABASE_URL` points to a PostgreSQL
+database migrated with `alembic upgrade head`. They write rows, so use a
+throwaway database. Email and Meta calls are faked.
 
 ## Project structure
 

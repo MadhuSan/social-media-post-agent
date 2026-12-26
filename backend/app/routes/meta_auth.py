@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -10,13 +11,22 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..auth import get_current_user_id
 from ..config import settings
 from ..db.database import get_db
-from ..db.models import OAuthState, User
+from ..db.models import OAuthState
+from ..services.facebook import (
+    FacebookSyncError,
+    exchange_for_long_lived_token,
+    expiry_from,
+    sync_facebook_pages,
+)
 from ..services.sessions import create_session, resolve_session
 from ..services.social_accounts import upsert_social_account
 from ..services.token_encryption import encrypt_token
 
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/auth/meta",
@@ -107,16 +117,13 @@ async def consume_frontend_handoff(
 
 @router.get("/login")
 async def meta_login(
-    user_id: UUID = Query(...),
     frontend: bool = Query(default=False),
+    user_id: UUID = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Starts Meta OAuth flow.
+    Starts Meta OAuth flow for the signed-in user.
     """
-
-    if await db.get(User, user_id) is None:
-        raise HTTPException(status_code=404, detail="User not found")
 
     # Generate a cryptographically secure random state
     state = secrets.token_urlsafe(32)
@@ -277,6 +284,12 @@ async def meta_callback(
                 params={"fields": "id", "access_token": user_access_token},
                 timeout=30.0,
             )
+            # A short-lived token expires within hours, which would leave a
+            # returning user unable to see their Pages.
+            long_lived = await exchange_for_long_lived_token(client, user_access_token)
+            if long_lived:
+                token_data = long_lived
+                user_access_token = long_lived["access_token"]
     except httpx.HTTPError as error:
         if redirect_to_frontend:
             return await _redirect_to_frontend_with_session(db, user_id, "error")
@@ -319,8 +332,16 @@ async def meta_callback(
         provider="facebook",
         provider_user_id=provider_user_id,
         access_token_encrypted=encrypt_token(user_access_token),
+        token_expires_at=expiry_from(token_data.get("expires_in")),
     )
     await db.commit()
+
+    try:
+        await sync_facebook_pages(db, social_account)
+        await db.commit()
+    except FacebookSyncError as error:
+        # The account is connected; the Pages are retried when they are viewed.
+        logger.warning("Could not save Facebook Pages after connecting: %s", error)
 
     if redirect_to_frontend:
         return await _redirect_to_frontend_with_session(db, user_id, "success")
