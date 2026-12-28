@@ -4,6 +4,8 @@ Keep the privacy policy in step with what the code actually collects and which
 services it sends data to.
 """
 
+from pathlib import Path
+
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
@@ -18,7 +20,13 @@ LAST_UPDATED = "26 December 2026"
 _CONTACT_LINK = f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
 
 
+ASSETS_DIR = Path(__file__).resolve().parents[3] / "assets"
+LOGO_SVG = (ASSETS_DIR / "connfas-logo.svg").read_text(encoding="utf-8")
+THEME_TOKENS = (ASSETS_DIR / "theme.css").read_text(encoding="utf-8")
+
+
 def _page(title: str, body: str) -> str:
+    # Every public page is built here, so new pages get the logo and theme by default.
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -26,13 +34,24 @@ def _page(title: str, body: str) -> str:
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title} - Connfas</title>
   <style>
-    body {{ font-family: system-ui, sans-serif; line-height: 1.6; color: #172b3a;
-           max-width: 46rem; margin: 0 auto; padding: 1.5rem; }}
-    h2 {{ margin-top: 2rem; font-size: 1.2rem; }}
-    footer {{ margin-top: 3rem; font-size: 0.9rem; }}
+    {THEME_TOKENS}
+    body {{ font-family: var(--cf-font); line-height: 1.6; color: var(--cf-ink);
+           background: var(--cf-page-bg) fixed; margin: 0; min-height: 100vh; }}
+    main {{ background: var(--cf-surface); border: 1px solid var(--cf-line);
+           border-radius: var(--cf-radius); box-shadow: var(--cf-shadow);
+           max-width: 46rem; margin: 2rem auto; padding: 2rem; }}
+    a {{ color: var(--cf-blue); }}
+    .brand {{ display: block; width: 5.5rem; margin-bottom: 1rem; }}
+    .brand svg {{ display: block; width: 100%; height: auto; }}
+    h1 {{ font-size: 2.4rem; letter-spacing: -0.03em; margin: 0 0 0.5rem; }}
+    h2 {{ margin-top: 2rem; font-size: 1.3rem; }}
+    footer {{ margin-top: 3rem; font-size: 0.9rem; color: var(--cf-muted); }}
+    @media (max-width: 600px) {{ main {{ margin: 0; border-radius: 0; padding: 1.25rem; }} }}
   </style>
 </head>
 <body>
+<main>
+  <div class="brand" role="img" aria-label="Connfas">{LOGO_SVG}</div>
   <h1>{title}</h1>
   <p>Last updated: {LAST_UPDATED}</p>
   {body}
@@ -41,6 +60,7 @@ def _page(title: str, body: str) -> str:
     <a href="/terms">Terms of Service</a> |
     <a href="/data-deletion">Data Deletion</a>
   </footer>
+</main>
 </body>
 </html>"""
 
