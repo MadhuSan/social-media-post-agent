@@ -585,8 +585,8 @@ st.markdown(
             position: fixed;
             top: 1rem;
             left: 1.25rem;
-            width: clamp(8rem, 22vw, 12rem);
-            aspect-ratio: 690 / 140;
+            width: 5.5rem;
+            aspect-ratio: 620 / 770;
             background: url("data:image/svg+xml;base64,{logo_data}") left top / contain no-repeat;
             pointer-events: none;
             z-index: 1000;
@@ -845,9 +845,16 @@ st.markdown(
             margin-top: 0.2rem;
         }}
 
+        @media (max-width: 1100px) {{
+            .block-container {{
+                justify-content: flex-start;
+                padding-top: 8.5rem;
+            }}
+        }}
+
         @media (max-width: 520px) {{
             .block-container {{
-                padding: 1rem;
+                padding: 8.5rem 1rem 1rem;
                 justify-content: flex-start;
             }}
 

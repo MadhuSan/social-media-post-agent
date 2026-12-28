@@ -36,7 +36,7 @@ def _page(title: str, body: str) -> str:
   <style>
     body {{ font-family: system-ui, sans-serif; line-height: 1.6; color: #172b3a;
            max-width: 46rem; margin: 0 auto; padding: 1.5rem; }}
-    .brand {{ display: block; width: 10rem; margin-bottom: 1rem; }}
+    .brand {{ display: block; width: 5.5rem; margin-bottom: 1rem; }}
     .brand svg {{ display: block; width: 100%; height: auto; }}
     h2 {{ margin-top: 2rem; font-size: 1.2rem; }}
     footer {{ margin-top: 3rem; font-size: 0.9rem; }}
