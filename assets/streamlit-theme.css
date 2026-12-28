@@ -1,0 +1,310 @@
+/* Streamlit-specific styling. Uses the tokens from theme.css.
+   __LOGO__ is replaced with the base64 logo at load time. */
+#MainMenu, footer, [data-testid="stHeader"] {
+  visibility: hidden;
+}
+
+html, body, [data-testid="stAppViewContainer"] {
+  font-family: var(--cf-font);
+  color: var(--cf-ink);
+}
+
+[data-testid="stAppViewContainer"] {
+  min-height: 100vh;
+  background: var(--cf-page-bg) fixed;
+}
+
+[data-testid="stMain"] {
+  background: transparent;
+}
+
+.connfas-logo {
+  position: fixed;
+  top: 1rem;
+  left: 1.25rem;
+  width: 5.5rem;
+  aspect-ratio: 620 / 770;
+  background: url("data:image/svg+xml;base64,__LOGO__") left top / contain no-repeat;
+  pointer-events: none;
+  z-index: 1000;
+}
+
+.block-container {
+  max-width: 900px;
+  min-height: 100vh;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.block-container p,
+.block-container label,
+.block-container li,
+.block-container h1,
+.block-container h2,
+.block-container h3,
+.block-container h4 {
+  color: var(--cf-ink);
+}
+
+.block-container a {
+  color: var(--cf-blue);
+}
+
+.brand-kicker {
+  color: var(--cf-blue);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  margin: 0 0 0.8rem;
+  text-transform: uppercase;
+}
+
+.hero-content {
+  margin: 0 auto;
+  text-align: center;
+  width: 100%;
+}
+
+.block-container .hero-title {
+  color: var(--cf-blue);
+  font-size: clamp(3.5rem, 12vw, 6rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  margin: 0 0 1.1rem;
+}
+
+.hero-copy {
+  box-sizing: border-box;
+  color: var(--cf-muted);
+  margin: 0 auto 2.5rem;
+  font-size: clamp(1.05rem, 2.5vw, 1.3rem);
+  line-height: 1.6;
+  text-align: center;
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+
+.app-heading h1,
+.app-heading h2,
+.home-heading h1 {
+  color: var(--cf-ink);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin-bottom: 0.35rem;
+}
+
+.app-description,
+.home-description {
+  color: var(--cf-muted);
+  font-size: 1.1rem;
+  margin: 0 0 1rem;
+}
+
+[data-testid="stForm"],
+[data-testid="stVerticalBlockBorderWrapper"] {
+  background: var(--cf-surface);
+  border: 1px solid var(--cf-line);
+  border-radius: var(--cf-radius);
+  box-shadow: var(--cf-shadow);
+}
+
+[data-testid="stForm"] {
+  margin: 1.5rem auto 0;
+  max-width: 34rem;
+  padding: 1.75rem;
+}
+
+[data-testid="stTextInput"] input {
+  background: var(--cf-surface);
+  border: 1px solid var(--cf-line);
+  border-radius: var(--cf-radius-sm);
+  color: var(--cf-ink);
+  font-size: 1.05rem;
+  min-height: 3.2rem;
+}
+
+[data-testid="stTextInput"] input:focus {
+  border-color: var(--cf-blue);
+  box-shadow: 0 0 0 1px var(--cf-blue);
+}
+
+[data-testid="stTextInput"] label p {
+  color: var(--cf-muted);
+  font-size: 0.95rem;
+}
+
+[data-testid="stButton"] button,
+[data-testid="stFormSubmitButton"] button {
+  border: 2px solid var(--cf-blue);
+  border-radius: var(--cf-radius-sm);
+  font-size: 1.05rem;
+  font-weight: 700;
+  min-height: 3.2rem;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+[data-testid="stButton"] button:hover,
+[data-testid="stFormSubmitButton"] button:hover {
+  transform: translateY(-2px);
+}
+
+[data-testid="stButton"] button[kind="primary"],
+[data-testid="stFormSubmitButton"] button[kind="primary"],
+[data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] {
+  background: var(--cf-blue);
+  color: #ffffff;
+}
+
+[data-testid="stButton"] button[kind="primary"]:hover,
+[data-testid="stFormSubmitButton"] button[kind="primary"]:hover,
+[data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"]:hover {
+  background: var(--cf-blue-dark);
+  border-color: var(--cf-blue-dark);
+}
+
+[data-testid="stButton"] button[kind="primary"] p,
+[data-testid="stFormSubmitButton"] button[kind="primary"] p,
+[data-testid="stFormSubmitButton"] button[kind="primaryFormSubmit"] p {
+  color: #ffffff;
+}
+
+[data-testid="stButton"] button[kind="secondary"],
+[data-testid="stFormSubmitButton"] button[kind="secondary"],
+[data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"] {
+  background: var(--cf-surface);
+  color: var(--cf-blue);
+}
+
+[data-testid="stButton"] button[kind="secondary"] p,
+[data-testid="stFormSubmitButton"] button[kind="secondary"] p,
+[data-testid="stFormSubmitButton"] button[kind="secondaryFormSubmit"] p {
+  color: var(--cf-blue);
+}
+
+[data-testid="stAlert"] {
+  border-radius: var(--cf-radius-sm);
+}
+
+.oauth-connect-button {
+  align-items: center;
+  background: #1877f2;
+  border: 2px solid #1877f2;
+  border-radius: var(--cf-radius-sm);
+  color: #ffffff !important;
+  display: flex;
+  font-weight: 700;
+  justify-content: center;
+  margin-top: 0.5rem;
+  min-height: 3.2rem;
+  text-decoration: none !important;
+  transition: background-color 150ms ease, transform 150ms ease;
+  width: 100%;
+}
+
+.oauth-connect-button:hover {
+  background: #1669d8;
+  transform: translateY(-2px);
+}
+
+.verified-email,
+.page-help,
+.selected-page {
+  background: var(--cf-surface);
+  border: 1px solid var(--cf-line);
+  border-radius: var(--cf-radius-sm);
+  color: var(--cf-ink);
+  padding: 0.85rem 1rem;
+}
+
+.verified-email {
+  display: inline-block;
+  margin: 0 0 1.5rem;
+}
+
+.page-help,
+.selected-page {
+  margin: 0.75rem 0 1.25rem;
+}
+
+.verified-email strong,
+.page-help h4,
+.selected-page-name {
+  color: var(--cf-blue);
+}
+
+.selected-page-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.selected-page-id {
+  color: var(--cf-muted);
+  font-size: 0.85rem;
+  margin-top: 0.2rem;
+}
+
+.platform-name {
+  color: var(--cf-ink);
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin: 0 0 0.2rem;
+}
+
+.platform-description {
+  color: var(--cf-muted);
+  font-size: 0.9rem;
+  min-height: 1.4rem;
+}
+
+[data-testid="stRadio"] > label p,
+[data-testid="stCaptionContainer"] {
+  color: var(--cf-ink);
+  font-weight: 600;
+}
+
+[data-testid="stRadio"] [role="radiogroup"] {
+  gap: 0.5rem;
+}
+
+[data-testid="stRadio"] [role="radio"] {
+  background: var(--cf-surface);
+  border: 1px solid var(--cf-line);
+  border-radius: var(--cf-radius-sm);
+  padding: 0.65rem 0.85rem;
+}
+
+[data-testid="stRadio"] [role="radio"][aria-checked="true"] {
+  background: var(--cf-tint);
+  border-color: var(--cf-blue);
+}
+
+.draft-content {
+  background: var(--cf-surface);
+  border: 1px solid var(--cf-line);
+  border-radius: var(--cf-radius-sm);
+  color: var(--cf-ink);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  padding: 1rem 1.1rem;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 1100px) {
+  .block-container {
+    justify-content: flex-start;
+    padding-top: 8.5rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .block-container {
+    padding: 8.5rem 1rem 1rem;
+  }
+
+  .block-container .hero-title {
+    font-size: clamp(3rem, 18vw, 4.5rem);
+  }
+}
