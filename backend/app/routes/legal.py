@@ -4,6 +4,8 @@ Keep the privacy policy in step with what the code actually collects and which
 services it sends data to.
 """
 
+from pathlib import Path
+
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
@@ -18,7 +20,13 @@ LAST_UPDATED = "26 December 2026"
 _CONTACT_LINK = f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
 
 
+LOGO_SVG = (Path(__file__).resolve().parents[3] / "assets" / "connfas-logo-light.svg").read_text(
+    encoding="utf-8"
+)
+
+
 def _page(title: str, body: str) -> str:
+    # Every public page is built here, so new pages get the logo by default.
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -28,11 +36,14 @@ def _page(title: str, body: str) -> str:
   <style>
     body {{ font-family: system-ui, sans-serif; line-height: 1.6; color: #172b3a;
            max-width: 46rem; margin: 0 auto; padding: 1.5rem; }}
+    .brand {{ display: block; width: 10rem; margin-bottom: 1rem; }}
+    .brand svg {{ display: block; width: 100%; height: auto; }}
     h2 {{ margin-top: 2rem; font-size: 1.2rem; }}
     footer {{ margin-top: 3rem; font-size: 0.9rem; }}
   </style>
 </head>
 <body>
+  <div class="brand" role="img" aria-label="Connfas">{LOGO_SVG}</div>
   <h1>{title}</h1>
   <p>Last updated: {LAST_UPDATED}</p>
   {body}

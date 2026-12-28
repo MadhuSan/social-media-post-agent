@@ -10,6 +10,7 @@ import streamlit.components.v1 as components
 
 
 BACKGROUND_IMAGE = Path(__file__).parent / "assets" / "connfas-network.jpg"
+LOGO_IMAGE = Path(__file__).parent / "assets" / "connfas-logo.svg"
 BACKEND_API_URL = os.getenv("CONNFAS_API_URL", "http://localhost:8000").rstrip("/")
 browser_location = components.declare_component(
     "connfas_browser_location",
@@ -564,6 +565,7 @@ if page_id := st.query_params.get("facebook_page_id"):
     st.session_state["selected_facebook_page_id"] = page_id
 
 image_data = base64.b64encode(BACKGROUND_IMAGE.read_bytes()).decode("ascii")
+logo_data = base64.b64encode(LOGO_IMAGE.read_bytes()).decode("ascii")
 
 st.markdown(
     f"""
@@ -577,6 +579,17 @@ st.markdown(
             background:
                 linear-gradient(115deg, rgba(3, 12, 25, 0.82), rgba(4, 31, 54, 0.54)),
                 url("data:image/jpeg;base64,{image_data}") center / cover fixed;
+        }}
+
+        .connfas-logo {{
+            position: fixed;
+            top: 1rem;
+            left: 1.25rem;
+            width: clamp(8rem, 22vw, 12rem);
+            aspect-ratio: 690 / 140;
+            background: url("data:image/svg+xml;base64,{logo_data}") left top / contain no-repeat;
+            pointer-events: none;
+            z-index: 1000;
         }}
 
         [data-testid="stMain"] {{
@@ -847,6 +860,7 @@ st.markdown(
             }}
         }}
     </style>
+    <div class="connfas-logo" role="img" aria-label="Connfas"></div>
     """,
     unsafe_allow_html=True,
 )
