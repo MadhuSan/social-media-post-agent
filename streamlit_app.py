@@ -1165,7 +1165,7 @@ else:
             """
             <div class="hero-content">
                 <div class="brand-kicker">Social, made simpler</div>
-                <h1 class="hero-title">Connfas</h1>
+                <div class="hero-logo" role="img" aria-label="Connfas"></div>
                 <p class="hero-copy">Turn your ideas into thoughtful posts and share them with the people who matter.</p>
             </div>
             """,
