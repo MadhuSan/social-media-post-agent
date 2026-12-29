@@ -4,6 +4,8 @@ Keep the privacy policy in step with what the code actually collects and which
 services it sends data to.
 """
 
+import html
+import json
 from pathlib import Path
 
 from fastapi import APIRouter
@@ -12,20 +14,33 @@ from fastapi.responses import HTMLResponse
 
 router = APIRouter(tags=["Legal"], default_response_class=HTMLResponse)
 
-OPERATOR = "Connfas"
-CONTACT_EMAIL = "madhugange@gmail.com"
+ASSETS_DIR = Path(__file__).resolve().parents[3] / "assets"
+BUSINESS = json.loads((ASSETS_DIR / "business.json").read_text(encoding="utf-8"))
+OPERATOR = BUSINESS["name"]
+CONTACT_EMAIL = BUSINESS["email"]
+CONTACT_PHONE = BUSINESS["phone"]
+BUSINESS_ADDRESS = BUSINESS["address"]
 DELETION_DAYS = 30
-LAST_UPDATED = "26 December 2026"
+LAST_UPDATED = "30 December 2026"
 
 _CONTACT_LINK = f'<a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>'
 
-
-ASSETS_DIR = Path(__file__).resolve().parents[3] / "assets"
 LOGO_SVG = (ASSETS_DIR / "connfas-logo.svg").read_text(encoding="utf-8")
 THEME_TOKENS = (ASSETS_DIR / "theme.css").read_text(encoding="utf-8")
 
+_BUSINESS_BLOCK = f"""<address class="business">
+    <strong>{OPERATOR}</strong><br>
+    {html.escape(BUSINESS_ADDRESS)}<br>
+    Email: {_CONTACT_LINK}<br>
+    Phone: <a href="tel:+91{CONTACT_PHONE}">{CONTACT_PHONE}</a>
+  </address>"""
 
-def _page(title: str, body: str) -> str:
+_FOOTER_LINKS = """<a href="/privacy-policy">Privacy Policy</a> |
+    <a href="/terms">Terms of Service</a> |
+    <a href="/data-deletion">Data Deletion</a>"""
+
+
+def _page(title: str, body: str, heading: str | None = None) -> str:
     # Every public page is built here, so new pages get the logo and theme by default.
     return f"""<!doctype html>
 <html lang="en">
@@ -33,6 +48,7 @@ def _page(title: str, body: str) -> str:
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{title} - Connfas</title>
+  <meta name="description" content="Connfas helps you draft posts and publish them to your Facebook Pages.">
   <style>
     {THEME_TOKENS}
     body {{ font-family: var(--cf-font); line-height: 1.6; color: var(--cf-ink);
@@ -45,6 +61,10 @@ def _page(title: str, body: str) -> str:
     .brand svg {{ display: block; width: 100%; height: auto; }}
     h1 {{ font-size: 2.4rem; letter-spacing: -0.03em; margin: 0 0 0.5rem; }}
     h2 {{ margin-top: 2rem; font-size: 1.3rem; }}
+    address.business {{ font-style: normal; margin-bottom: 0.75rem; }}
+    .button {{ display: inline-block; background: var(--cf-blue); color: #fff;
+              padding: 0.7rem 1.4rem; border-radius: var(--cf-radius);
+              text-decoration: none; font-weight: 600; margin-right: 0.5rem; }}
     footer {{ margin-top: 3rem; font-size: 0.9rem; color: var(--cf-muted); }}
     @media (max-width: 600px) {{ main {{ margin: 0; border-radius: 0; padding: 1.25rem; }} }}
   </style>
@@ -52,23 +72,50 @@ def _page(title: str, body: str) -> str:
 <body>
 <main>
   <div class="brand" role="img" aria-label="Connfas">{LOGO_SVG}</div>
-  <h1>{title}</h1>
-  <p>Last updated: {LAST_UPDATED}</p>
+  <h1>{heading or title}</h1>
+  {"" if heading else f"<p>Last updated: {LAST_UPDATED}</p>"}
   {body}
   <footer>
-    <a href="/privacy-policy">Privacy Policy</a> |
-    <a href="/terms">Terms of Service</a> |
-    <a href="/data-deletion">Data Deletion</a>
+    {_BUSINESS_BLOCK}
+    {_FOOTER_LINKS}
   </footer>
 </main>
 </body>
 </html>"""
 
 
+def landing_page(sign_in_url: str) -> str:
+    body = f"""
+<p>Turn your ideas into thoughtful posts and share them with the people who matter.</p>
+<p>{OPERATOR} is a web application that drafts social media posts with AI and
+publishes them to the Facebook Pages you manage, once you review and approve
+each post.</p>
+<p><a class="button" href="{html.escape(sign_in_url)}">Sign in or sign up</a></p>
+
+<h2>About the business</h2>
+{_BUSINESS_BLOCK}
+<p>Website: <a href="{BUSINESS['website']}">{BUSINESS['website']}</a></p>
+
+<h2>Policies</h2>
+<ul>
+  <li><a href="/privacy-policy">Privacy Policy</a> &ndash; how we handle your data,
+      including data from Facebook Pages.</li>
+  <li><a href="/terms">Terms of Service</a></li>
+  <li><a href="/data-deletion">Data Deletion</a> &ndash; how to delete your data.</li>
+</ul>
+"""
+    return _page("Connfas", body, heading="Connfas")
+
+
 _PRIVACY_POLICY = f"""
-<p>{OPERATOR} ("we") runs the Connfas application, which helps you draft posts
+<p>{OPERATOR} ("we") runs the Connfas application at
+<a href="{BUSINESS['website']}">{BUSINESS['website']}</a>, which helps you draft posts
 and publish them to your Facebook Pages. This policy explains what we collect,
-why, who receives it and how to have it deleted. Contact us at {_CONTACT_LINK}.</p>
+why, who receives it and how to have it deleted.</p>
+
+<h2>Who we are</h2>
+<p>The data controller is {OPERATOR}, {html.escape(BUSINESS_ADDRESS)}. Contact:
+{_CONTACT_LINK}, phone {CONTACT_PHONE}.</p>
 
 <h2>Information we collect</h2>
 <ul>
@@ -99,6 +146,12 @@ why, who receives it and how to have it deleted. Contact us at {_CONTACT_LINK}.<
 </ul>
 <p>We do not receive your Facebook password, and we do not collect your friends
 list or messages.</p>
+<p><strong>How we use Facebook data.</strong> We use Page data only to show you
+your Pages and to publish the posts you create and approve. We do not sell it,
+share it with data brokers, use it for advertising, or use it to build profiles.
+We comply with the Meta Platform Terms and Developer Policies. You can revoke our
+access at any time in Facebook under Business integrations, and ask us to delete
+what we stored (see <a href="/data-deletion">Data Deletion</a>).</p>
 
 <h2>How we use information</h2>
 <p>We use it to create and secure your account, verify your email or phone,
@@ -142,7 +195,7 @@ contains your sign-in token, so do not share it or include it in screenshots.</p
 
 <h2>Your rights</h2>
 <p>You can ask to see, correct or delete your personal information by emailing
-{_CONTACT_LINK}. We respond within {DELETION_DAYS} days.</p>
+{_CONTACT_LINK} or call {CONTACT_PHONE}. We respond within {DELETION_DAYS} days.</p>
 
 <h2>Children</h2>
 <p>Connfas is not intended for anyone under 18.</p>
@@ -155,7 +208,7 @@ contains your sign-in token, so do not share it or include it in screenshots.</p
 _DATA_DELETION = f"""
 <h2>Delete your Connfas data</h2>
 <ol>
-  <li>Email {_CONTACT_LINK} from the address registered with Connfas, with the
+  <li>Email {_CONTACT_LINK} (or call {CONTACT_PHONE}) from the address registered with Connfas, with the
       subject <strong>Delete my data</strong>.</li>
   <li>We may ask you to confirm that the account is yours.</li>
   <li>Within {DELETION_DAYS} days we delete your account details, Facebook

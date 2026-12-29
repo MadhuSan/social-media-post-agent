@@ -295,6 +295,24 @@ html, body, [data-testid="stAppViewContainer"] {
   white-space: pre-wrap;
 }
 
+.business-footer {
+  border-top: 1px solid var(--cf-line);
+  color: var(--cf-muted);
+  font-size: 0.9rem;
+  line-height: 1.7;
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  text-align: center;
+}
+
+.business-footer address {
+  font-style: normal;
+}
+
+.business-footer strong {
+  color: var(--cf-ink);
+}
+
 @media (max-width: 1100px) {
   .block-container {
     justify-content: flex-start;

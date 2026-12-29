@@ -1,5 +1,6 @@
 import base64
 import html
+import json
 import os
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ ASSETS_DIR = Path(__file__).parent / "assets"
 LOGO_IMAGE = ASSETS_DIR / "connfas-logo.svg"
 THEME_TOKENS = ASSETS_DIR / "theme.css"
 STREAMLIT_THEME = ASSETS_DIR / "streamlit-theme.css"
+BUSINESS = json.loads((ASSETS_DIR / "business.json").read_text(encoding="utf-8"))
 BACKEND_API_URL = os.getenv("CONNFAS_API_URL", "http://localhost:8000").rstrip("/")
 browser_location = components.declare_component(
     "connfas_browser_location",
@@ -1184,6 +1186,26 @@ else:
                 type="secondary",
                 use_container_width=True,
             )
+
+        st.markdown(
+            f"""
+            <footer class="business-footer">
+                <strong>{html.escape(BUSINESS["name"])}</strong>
+                <address>{html.escape(BUSINESS["address"])}</address>
+                <div>
+                    <a href="mailto:{html.escape(BUSINESS["email"])}">{html.escape(BUSINESS["email"])}</a>
+                    &middot;
+                    <a href="tel:+91{html.escape(BUSINESS["phone"])}">{html.escape(BUSINESS["phone"])}</a>
+                </div>
+                <div>
+                    <a href="/privacy-policy">Privacy Policy</a> &middot;
+                    <a href="/terms">Terms of Service</a> &middot;
+                    <a href="/data-deletion">Data Deletion</a>
+                </div>
+            </footer>
+            """,
+            unsafe_allow_html=True,
+        )
 
         if sign_in_clicked:
             st.session_state["show_sign_in"] = True
