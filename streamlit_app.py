@@ -1198,9 +1198,9 @@ else:
                     <a href="tel:+91{html.escape(BUSINESS["phone"])}">{html.escape(BUSINESS["phone"])}</a>
                 </div>
                 <div>
-                    <a href="/privacy-policy">Privacy Policy</a> &middot;
-                    <a href="/terms">Terms of Service</a> &middot;
-                    <a href="/data-deletion">Data Deletion</a>
+                    <a href="{BACKEND_API_URL}/privacy-policy">Privacy Policy</a> &middot;
+                    <a href="{BACKEND_API_URL}/terms">Terms of Service</a> &middot;
+                    <a href="{BACKEND_API_URL}/data-deletion">Data Deletion</a>
                 </div>
             </footer>
             """,
