@@ -12,6 +12,7 @@ from ..auth import require_same_user
 from ..config import settings
 from ..db.database import get_db
 from ..db.models import ContentDraft, FacebookPage, SocialAccount, User
+from ..services.facebook import is_invalid_token_response, reauth_required_detail
 from ..services.token_encryption import decrypt_token
 
 
@@ -179,6 +180,16 @@ async def approve_content_draft(
                 timeout=30.0,
             )
         if response.status_code >= 400:
+            if is_invalid_token_response(response):
+                # The draft stays reviewable so it can be published after reconnecting.
+                draft.status = "pending"
+                draft.facebook_page_id = None
+                draft.reviewed_at = None
+                await db.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=reauth_required_detail(),
+                )
             try:
                 fb_error = response.json().get("error", {})
             except ValueError:

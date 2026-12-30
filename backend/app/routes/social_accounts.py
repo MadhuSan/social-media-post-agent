@@ -9,7 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..auth import get_current_user_id, require_same_user
 from ..db.database import get_db
 from ..db.models import FacebookPage, SocialAccount
-from ..services.facebook import FacebookSyncError, sync_facebook_pages
+from ..services.facebook import (
+    FacebookSyncError,
+    reauth_required_detail,
+    sync_facebook_pages,
+)
 from ..services.social_accounts import upsert_social_account
 from ..services.token_encryption import encrypt_token
 
@@ -87,7 +91,12 @@ async def get_facebook_pages(
 
     try:
         pages = await sync_facebook_pages(db, social_account)
-    except FacebookSyncError:
+    except FacebookSyncError as error:
+        if error.token_invalid:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=reauth_required_detail(),
+            ) from None
         # Still show an existing user the Page details saved earlier.
         saved_pages = (
             await db.scalars(

@@ -56,7 +56,31 @@ def _error_detail(response: httpx.Response, fallback: str) -> str:
         # FastAPI validation errors.
         field = str(detail[0].get("loc", ["value"])[-1]).replace("_", " ")
         return f"Check the {field}: {detail[0].get('msg', 'it is not valid')}"
+    if isinstance(detail, dict):
+        detail = detail.get("message")
     return detail if isinstance(detail, str) else fallback
+
+
+def _needs_facebook_reconnect(response: httpx.Response) -> bool:
+    if response.status_code != 409:
+        return False
+    try:
+        detail = response.json().get("detail")
+    except ValueError:
+        return False
+    return isinstance(detail, dict) and detail.get("code") == "facebook_reauth_required"
+
+
+def _show_facebook_reconnect_prompt(response: httpx.Response) -> None:
+    st.session_state.pop("facebook_pages", None)
+    st.warning(
+        _error_detail(response, "Your Facebook session has expired. Reconnect Facebook to continue.")
+    )
+    st.caption(
+        "Facebook will ask for your current password on its own login screen. "
+        "Your draft is kept, so you can publish it after reconnecting."
+    )
+    _render_facebook_connect_link("Reconnect Facebook")
 
 
 def _clear_user_state() -> None:
@@ -686,15 +710,14 @@ if st.session_state.get("otp_verified"):
                     if response.is_success:
                         pages = response.json()
                         st.session_state["facebook_pages"] = pages
+                    elif _needs_facebook_reconnect(response):
+                        _show_facebook_reconnect_prompt(response)
                     else:
-                        try:
-                            detail = response.json().get("detail")
-                        except ValueError:
-                            detail = None
                         st.error(
-                            detail
-                            if isinstance(detail, str)
-                            else f"Could not load Facebook Pages (HTTP {response.status_code})."
+                            _error_detail(
+                                response,
+                                f"Could not load Facebook Pages (HTTP {response.status_code}).",
+                            )
                         )
 
             if pages:
@@ -778,6 +801,9 @@ if st.session_state.get("otp_verified"):
                 if response.is_success:
                     pages = response.json()
                     st.session_state["facebook_pages"] = pages
+                elif _needs_facebook_reconnect(response):
+                    _show_facebook_reconnect_prompt(response)
+                    pages = []
                 else:
                     st.error(
                         _error_detail(
@@ -934,6 +960,8 @@ if st.session_state.get("otp_verified"):
                         if response.is_success:
                             st.session_state["facebook_draft"] = response.json()
                             st.rerun()
+                        elif _needs_facebook_reconnect(response):
+                            _show_facebook_reconnect_prompt(response)
                         else:
                             try:
                                 detail = response.json().get("detail")
