@@ -179,17 +179,27 @@ async def approve_content_draft(
                 timeout=30.0,
             )
         if response.status_code >= 400:
-            raise RuntimeError("Facebook returned an error while publishing the draft")
+            try:
+                fb_error = response.json().get("error", {})
+            except ValueError:
+                fb_error = {}
+            fb_message = fb_error.get("message") or "no error message returned"
+            raise RuntimeError(
+                f"Facebook error (HTTP {response.status_code}, "
+                f"code {fb_error.get('code')}, subcode {fb_error.get('error_subcode')}): "
+                f"{fb_message}"
+            )
         post_id = response.json().get("id")
         if not post_id:
             raise RuntimeError("Facebook did not return a post ID")
     except (httpx.HTTPError, RuntimeError) as error:
         draft.status = "failed"
-        draft.error_message = str(error)
+        draft.error_message = str(error) or type(error).__name__
         await db.commit()
+        logger.error("Publishing draft %s failed: %s", draft.id, draft.error_message)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Facebook could not publish the approved draft.",
+            detail=f"Facebook could not publish the approved draft. {draft.error_message}",
         ) from error
 
     draft.status = "published"
