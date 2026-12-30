@@ -562,6 +562,16 @@ if meta_status:
             st.session_state["current_page"] = "page_selection"
     del st.query_params["meta_status"]
 
+if (auth_view := st.query_params.get("auth")) in {"sign-in", "sign-up"}:
+    st.session_state.pop("show_sign_in", None)
+    st.session_state.pop("show_signup", None)
+    if auth_view == "sign-in":
+        st.session_state["show_sign_in"] = True
+    else:
+        st.session_state["show_signup"] = True
+        _clear_signup_state()
+    del st.query_params["auth"]
+
 requested_screen = st.query_params.get("screen")
 if requested_screen in {"home", "page_selection", "content_creation"}:
     st.session_state["current_page"] = requested_screen

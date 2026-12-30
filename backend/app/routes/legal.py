@@ -86,7 +86,9 @@ def _page(title: str, body: str, heading: str | None = None) -> str:
 
 def landing_page(sign_in_url: str) -> str:
     # Mirrors the Streamlit home screen: full-viewport gradient, centred hero, no card.
-    url = html.escape(sign_in_url)
+    separator = "&" if "?" in sign_in_url else "?"
+    sign_in = html.escape(f"{sign_in_url}{separator}auth=sign-in")
+    sign_up = html.escape(f"{sign_in_url}{separator}auth=sign-up")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -137,8 +139,8 @@ def landing_page(sign_in_url: str) -> str:
   who matter. {OPERATOR} drafts posts with AI and publishes them to the social media accounts
   you manage, once you review and approve each one.</p>
   <div class="actions">
-    <a class="button primary" href="{url}">Sign in</a>
-    <a class="button secondary" href="{url}">Sign up</a>
+    <a class="button primary" href="{sign_in}">Sign in</a>
+    <a class="button secondary" href="{sign_up}">Sign up</a>
   </div>
 </main>
 <footer>
