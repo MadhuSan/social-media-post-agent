@@ -1,4 +1,4 @@
-"""Public legal pages. Meta's app settings link to these.
+﻿"""Public legal pages. Meta's app settings link to these.
 
 Keep the privacy policy in step with what the code actually collects and which
 services it sends data to.
@@ -85,27 +85,70 @@ def _page(title: str, body: str, heading: str | None = None) -> str:
 
 
 def landing_page(sign_in_url: str) -> str:
-    body = f"""
-<p>Turn your ideas into thoughtful posts and share them with the people who matter.</p>
-<p>{OPERATOR} is a web application that drafts social media posts with AI and
-publishes them to the Facebook Pages you manage, once you review and approve
-each post.</p>
-<p><a class="button" href="{html.escape(sign_in_url)}">Sign in or sign up</a></p>
-
-<h2>About the business</h2>
-{_BUSINESS_BLOCK}
-<p>Website: <a href="{BUSINESS['website']}">{BUSINESS['website']}</a></p>
-
-<h2>Policies</h2>
-<ul>
-  <li><a href="/privacy-policy">Privacy Policy</a> &ndash; how we handle your data,
-      including data from Facebook Pages.</li>
-  <li><a href="/terms">Terms of Service</a></li>
-  <li><a href="/data-deletion">Data Deletion</a> &ndash; how to delete your data.</li>
-</ul>
-"""
-    return _page("Connfas", body, heading="Connfas")
-
+    # Mirrors the Streamlit home screen: full-viewport gradient, centred hero, no card.
+    url = html.escape(sign_in_url)
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connfas</title>
+  <meta name="description" content="Connfas helps you draft posts and publish them to your Facebook Pages.">
+  <style>
+    {THEME_TOKENS}
+    * {{ box-sizing: border-box; }}
+    html, body {{ margin: 0; min-height: 100vh; }}
+    body {{ font-family: var(--cf-font); color: var(--cf-ink); line-height: 1.6;
+           background: var(--cf-page-bg) fixed; display: flex; flex-direction: column;
+           align-items: center; }}
+    main {{ flex: 1; width: 100%; max-width: 900px; padding: 2.5rem 1.5rem 1rem;
+           text-align: center; display: flex; flex-direction: column;
+           justify-content: center; }}
+    a {{ color: var(--cf-blue); }}
+    .kicker {{ color: var(--cf-blue); font-size: 0.82rem; font-weight: 700;
+              letter-spacing: 0.22em; text-transform: uppercase; margin: 0 0 0.8rem; }}
+    .logo {{ width: clamp(9rem, 28vw, 13rem); margin: 0 auto 1.1rem; }}
+    .logo svg {{ display: block; width: 100%; height: auto; }}
+    .copy {{ color: var(--cf-muted); font-size: clamp(1.05rem, 2.5vw, 1.3rem);
+            margin: 0 auto 2.5rem; max-width: 40rem; }}
+    .actions {{ display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }}
+    .button {{ display: flex; align-items: center; justify-content: center;
+              min-height: 3.2rem; border: 2px solid var(--cf-blue);
+              border-radius: var(--cf-radius-sm); font-size: 1.05rem; font-weight: 700;
+              text-decoration: none; transition: transform 150ms ease, background-color 150ms ease; }}
+    .button:hover {{ transform: translateY(-2px); }}
+    .primary {{ background: var(--cf-blue); color: #fff; }}
+    .primary:hover {{ background: var(--cf-blue-dark); border-color: var(--cf-blue-dark); }}
+    .secondary {{ background: var(--cf-surface); color: var(--cf-blue); }}
+    footer {{ width: 100%; max-width: 900px; padding: 1.25rem 1.5rem 2rem;
+             margin-top: 3rem; border-top: 1px solid var(--cf-line);
+             color: var(--cf-muted); font-size: 0.9rem; text-align: center; }}
+    footer address {{ font-style: normal; }}
+    footer strong {{ color: var(--cf-ink); }}
+    @media (max-width: 600px) {{ .actions {{ grid-template-columns: 1fr; gap: 1rem; }} }}
+  </style>
+</head>
+<body>
+<main>
+  <div class="kicker">Social, made simpler</div>
+  <div class="logo" role="img" aria-label="Connfas">{LOGO_SVG}</div>
+  <h1 hidden>Connfas</h1>
+  <p class="copy">Turn your ideas into thoughtful posts and share them with the people
+  who matter. {OPERATOR} drafts posts with AI and publishes them to the Facebook Pages
+  you manage, once you review and approve each one.</p>
+  <div class="actions">
+    <a class="button primary" href="{url}">Sign in</a>
+    <a class="button secondary" href="{url}">Sign up</a>
+  </div>
+</main>
+<footer>
+  <strong>{OPERATOR}</strong>
+  <address>{html.escape(BUSINESS_ADDRESS)}</address>
+  <div>{_CONTACT_LINK} &middot; <a href="tel:+91{CONTACT_PHONE}">{CONTACT_PHONE}</a></div>
+  <div>{_FOOTER_LINKS}</div>
+</footer>
+</body>
+</html>"""
 
 _PRIVACY_POLICY = f"""
 <p>{OPERATOR} ("we") runs the Connfas application at
