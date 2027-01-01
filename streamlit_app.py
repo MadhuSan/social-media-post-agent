@@ -1,5 +1,6 @@
 import base64
 import html
+import json
 import os
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ ASSETS_DIR = Path(__file__).parent / "assets"
 LOGO_IMAGE = ASSETS_DIR / "connfas-logo.svg"
 THEME_TOKENS = ASSETS_DIR / "theme.css"
 STREAMLIT_THEME = ASSETS_DIR / "streamlit-theme.css"
+BUSINESS = json.loads((ASSETS_DIR / "business.json").read_text(encoding="utf-8"))
 BACKEND_API_URL = os.getenv("CONNFAS_API_URL", "http://localhost:8000").rstrip("/")
 browser_location = components.declare_component(
     "connfas_browser_location",
@@ -54,7 +56,31 @@ def _error_detail(response: httpx.Response, fallback: str) -> str:
         # FastAPI validation errors.
         field = str(detail[0].get("loc", ["value"])[-1]).replace("_", " ")
         return f"Check the {field}: {detail[0].get('msg', 'it is not valid')}"
+    if isinstance(detail, dict):
+        detail = detail.get("message")
     return detail if isinstance(detail, str) else fallback
+
+
+def _needs_facebook_reconnect(response: httpx.Response) -> bool:
+    if response.status_code != 409:
+        return False
+    try:
+        detail = response.json().get("detail")
+    except ValueError:
+        return False
+    return isinstance(detail, dict) and detail.get("code") == "facebook_reauth_required"
+
+
+def _show_facebook_reconnect_prompt(response: httpx.Response) -> None:
+    st.session_state.pop("facebook_pages", None)
+    st.warning(
+        _error_detail(response, "Your Facebook session has expired. Reconnect Facebook to continue.")
+    )
+    st.caption(
+        "Facebook will ask for your current password on its own login screen. "
+        "Your draft is kept, so you can publish it after reconnecting."
+    )
+    _render_facebook_connect_link("Reconnect Facebook")
 
 
 def _clear_user_state() -> None:
@@ -560,6 +586,16 @@ if meta_status:
             st.session_state["current_page"] = "page_selection"
     del st.query_params["meta_status"]
 
+if (auth_view := st.query_params.get("auth")) in {"sign-in", "sign-up"}:
+    st.session_state.pop("show_sign_in", None)
+    st.session_state.pop("show_signup", None)
+    if auth_view == "sign-in":
+        st.session_state["show_sign_in"] = True
+    else:
+        st.session_state["show_signup"] = True
+        _clear_signup_state()
+    del st.query_params["auth"]
+
 requested_screen = st.query_params.get("screen")
 if requested_screen in {"home", "page_selection", "content_creation"}:
     st.session_state["current_page"] = requested_screen
@@ -674,15 +710,14 @@ if st.session_state.get("otp_verified"):
                     if response.is_success:
                         pages = response.json()
                         st.session_state["facebook_pages"] = pages
+                    elif _needs_facebook_reconnect(response):
+                        _show_facebook_reconnect_prompt(response)
                     else:
-                        try:
-                            detail = response.json().get("detail")
-                        except ValueError:
-                            detail = None
                         st.error(
-                            detail
-                            if isinstance(detail, str)
-                            else f"Could not load Facebook Pages (HTTP {response.status_code})."
+                            _error_detail(
+                                response,
+                                f"Could not load Facebook Pages (HTTP {response.status_code}).",
+                            )
                         )
 
             if pages:
@@ -766,6 +801,9 @@ if st.session_state.get("otp_verified"):
                 if response.is_success:
                     pages = response.json()
                     st.session_state["facebook_pages"] = pages
+                elif _needs_facebook_reconnect(response):
+                    _show_facebook_reconnect_prompt(response)
+                    pages = []
                 else:
                     st.error(
                         _error_detail(
@@ -922,6 +960,8 @@ if st.session_state.get("otp_verified"):
                         if response.is_success:
                             st.session_state["facebook_draft"] = response.json()
                             st.rerun()
+                        elif _needs_facebook_reconnect(response):
+                            _show_facebook_reconnect_prompt(response)
                         else:
                             try:
                                 detail = response.json().get("detail")
@@ -1184,6 +1224,26 @@ else:
                 type="secondary",
                 use_container_width=True,
             )
+
+        st.markdown(
+            f"""
+            <footer class="business-footer">
+                <strong>{html.escape(BUSINESS["name"])}</strong>
+                <address>{html.escape(BUSINESS["address"])}</address>
+                <div>
+                    <a href="mailto:{html.escape(BUSINESS["email"])}">{html.escape(BUSINESS["email"])}</a>
+                    &middot;
+                    <a href="tel:+91{html.escape(BUSINESS["phone"])}">{html.escape(BUSINESS["phone"])}</a>
+                </div>
+                <div>
+                    <a href="{BACKEND_API_URL}/privacy-policy">Privacy Policy</a> &middot;
+                    <a href="{BACKEND_API_URL}/terms">Terms of Service</a> &middot;
+                    <a href="{BACKEND_API_URL}/data-deletion">Data Deletion</a>
+                </div>
+            </footer>
+            """,
+            unsafe_allow_html=True,
+        )
 
         if sign_in_clicked:
             st.session_state["show_sign_in"] = True

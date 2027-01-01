@@ -10,8 +10,31 @@ from .social_accounts import upsert_facebook_page
 from .token_encryption import decrypt_token, encrypt_token
 
 
+REAUTH_REQUIRED_CODE = "facebook_reauth_required"
+REAUTH_REQUIRED_MESSAGE = (
+    "Your Facebook session has expired, usually because the Facebook password "
+    "was changed. Reconnect Facebook to continue."
+)
+
+
+def reauth_required_detail() -> dict:
+    return {"code": REAUTH_REQUIRED_CODE, "message": REAUTH_REQUIRED_MESSAGE}
+
+
+def is_invalid_token_response(response: httpx.Response) -> bool:
+    """True when Meta rejected the access token (error code 190)."""
+    try:
+        return response.json().get("error", {}).get("code") == 190
+    except (ValueError, AttributeError):
+        return False
+
+
 class FacebookSyncError(Exception):
     """Facebook Pages could not be loaded from Meta."""
+
+    def __init__(self, message: str, token_invalid: bool = False):
+        super().__init__(message)
+        self.token_invalid = token_invalid
 
 
 def _graph_url(path: str) -> str:
@@ -57,7 +80,10 @@ async def _fetch_pages(access_token: str) -> list[dict]:
             while url:
                 response = await client.get(url, params=params, timeout=30.0)
                 if response.status_code != 200:
-                    raise FacebookSyncError(f"HTTP {response.status_code}")
+                    raise FacebookSyncError(
+                        f"HTTP {response.status_code}",
+                        token_invalid=is_invalid_token_response(response),
+                    )
                 body = response.json()
                 pages.extend(body.get("data", []))
                 # The "next" URL already carries every query parameter.
